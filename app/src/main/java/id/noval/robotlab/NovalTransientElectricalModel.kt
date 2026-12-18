@@ -477,7 +477,8 @@ internal object NovalGpioElectricalModel {
     const val WARNING_CURRENT_MILLIAMPS = 20.0
 
     fun source(pin: Int, voltageVolts: Double): DcVoltageSource? {
-        if (pin !in 0..39 || !voltageVolts.isFinite() || voltageVolts !in 0.0..3.3) {
+        // ESP32 GPIO34..39 are input-only on the original ESP32 family.
+        if (pin !in 0..33 || !voltageVolts.isFinite() || voltageVolts !in 0.0..3.3) {
             return null
         }
         return DcVoltageSource(
@@ -488,7 +489,7 @@ internal object NovalGpioElectricalModel {
     }
 
     fun seriesResistor(pin: Int, outputNode: String): DcResistor? {
-        if (pin !in 0..39 || outputNode.isBlank()) return null
+        if (pin !in 0..33 || outputNode.isBlank()) return null
         return DcResistor(
             id = "GPIO${pin}_ROUT",
             nodeA = "__noval_gpio_drive_$pin",
