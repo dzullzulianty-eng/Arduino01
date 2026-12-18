@@ -242,8 +242,9 @@ def audit_android_and_docs() -> None:
             "ESP32 ROM flash erase size must not overlap the next 16 KiB image block")
     require("arduino-cli compile" in firmware_workflow and "esp32:esp32:esp32" in firmware_workflow,
             "Real Arduino ESP32 compile workflow is missing")
-    require("path: build/esp32-bundle/*" in firmware_workflow,
-            "Firmware artifact must expose its manifest and image files at the ZIP root")
+    require("build/NOVAL-ESP32-Firmware.zip" in firmware_workflow
+            and "build/NOVAL-ESP32-Firmware.zip.sha256" in firmware_workflow,
+            "Firmware workflow must upload the ZIP package and its checksum for direct use in the Android flasher")
     require("pull_request:" in android_workflow,
             "Android compile checks must run for pull requests too")
     require("bootloader.bin" in firmware_packager and "partitions.bin" in firmware_packager,
