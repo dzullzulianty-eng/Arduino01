@@ -17,7 +17,7 @@ class NovalSemiconductorModelTest {
         assertEquals(1.28458498, result.peakCurrentMilliAmps, 1e-6)
         assertEquals(result.peakCurrentMilliAmps, result.averageCurrentMilliAmps, 1e-9)
         assertEquals(2.01541502, result.forwardVoltageVolts, 1e-6)
-        assertEquals(1.649e0, result.resistorVoltageVolts, 1e-3)
+        assertEquals(1.28458498, result.resistorVoltageVolts, 1e-6)
         assertTrue(result.ledPowerMilliwatts > 0.0)
         assertTrue(result.resistorPowerMilliwatts > 0.0)
         assertTrue(result.brightnessFraction > 0.0)
@@ -68,7 +68,7 @@ class NovalSemiconductorModelTest {
             baseResistanceOhms = 1_000.0
         )
         assertEquals("SATURATED", result.status)
-        assertEquals(2.8, result.collectorEmitterVoltageVolts, 0.001)
+        assertEquals(0.2, result.collectorEmitterVoltageVolts, 0.001)
         assertTrue(result.baseCurrentPeakMilliAmps > 2.0)
         assertTrue(result.collectorCurrentPeakMilliAmps > 2.0)
         assertTrue(result.led.averageCurrentMilliAmps > 2.0)
