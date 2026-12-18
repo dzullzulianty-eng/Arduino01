@@ -1587,6 +1587,31 @@ private class Noval3DRenderer(
             sources += DcVoltageSource(node("sonar-echo"), 5.0, "HC-SR04 ECHO HIGH")
         }
 
+        // Sketch GPIO OUTPUT levels become electrical sources for RC branches.
+        // PWM/tone is reduced to its mean voltage; switching ripple is not yet solved.
+        val sketchState = runCatching {
+            JSONObject(preferences.getString("sketch_live_state", "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
+        val pinModes = sketchState.optJSONObject("pinModes") ?: JSONObject()
+        val gpio = sketchState.optJSONObject("gpio") ?: JSONObject()
+        val pwm = sketchState.optJSONObject("pwm") ?: JSONObject()
+        val tone = sketchState.optJSONObject("toneHz") ?: JSONObject()
+        for (pin in 0..39) {
+            val key = pin.toString()
+            val mode = pinModes.optString(key, "")
+            val explicitPwmDuty = if (pwm.has(key)) pwm.optInt(key, 0).coerceIn(0, 255)
+                else if (tone.optInt(key, 0) > 0) 128 else null
+            val outputVoltage = NovalTransientElectricalModel.digitalOutputVoltage(
+                mode = mode,
+                logicLevel = gpio.optInt(key, 0),
+                pwmDuty = explicitPwmDuty
+            ) ?: continue
+            sources += DcVoltageSource(
+                node("esp-GPIO$pin"), outputVoltage,
+                "ESP32 GPIO$pin OUTPUT"
+            )
+        }
+
         val resistors = mutableListOf<DcResistor>()
         if (placed(PartKind.R1)) resistors += DcResistor("R1", node("r1-a"), node("r1-b"), 1_000.0)
         if (placed(PartKind.R2)) resistors += DcResistor("R2", node("r2-a"), node("r2-b"), 1_500.0)
