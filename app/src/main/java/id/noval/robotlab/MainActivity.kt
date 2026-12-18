@@ -161,16 +161,16 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, undo, 10f, panel, border)
         rr(c, reset, 10f, panel, border)
         centerTxt(c, if (activeTab == 0) "▶  PERIKSA" else "▶  RUN DEMO", run, 12f, Color.WHITE)
-        centerTxt(c, "UNDO", undo, 11f, text)
+        centerTxt(c, if (activeTab == 0) "UNDO" else "SERVO", undo, 11f, text)
         centerTxt(c, "RESET", reset, 11f, text)
 
         val status = rect(16f, 188f, w - 16f, 252f)
-        val statusFill = if (checked && passed) Color.rgb(15, 57, 48) else if (checked) Color.rgb(62, 28, 39) else panel
-        val statusBorder = if (checked && passed) Color.rgb(35, 139, 99) else if (checked) Color.rgb(155, 55, 75) else border
+        val statusFill = if (activeTab == 1 && simulationRunning) Color.rgb(15, 57, 48) else if (activeTab == 0 && checked && passed) Color.rgb(15, 57, 48) else if (activeTab == 0 && checked) Color.rgb(62, 28, 39) else panel
+        val statusBorder = if ((activeTab == 1 && simulationRunning) || (activeTab == 0 && checked && passed)) Color.rgb(35, 139, 99) else if (activeTab == 0 && checked) Color.rgb(155, 55, 75) else border
         rr(c, status, 12f, statusFill, statusBorder)
-        fill(if (checked && passed) green else if (checked) red else muted)
+        fill(if ((activeTab == 1 && simulationRunning) || (activeTab == 0 && checked && passed)) green else if (activeTab == 0 && checked) red else muted)
         c.drawCircle(33f, 211f, 5f, p)
-        txt(c, if (checked && passed) "RANGKAIAN BENAR" else if (checked) "PERLU DIPERBAIKI" else "BELUM DIPERIKSA", 47f, 215f, 12f, text, true)
+        txt(c, if (activeTab == 1 && simulationRunning) "SIMULASI DEMO AKTIF" else if (activeTab == 1) "MODE SIMULASI" else if (checked && passed) "RANGKAIAN BENAR" else if (checked) "PERLU DIPERBAIKI" else "BELUM DIPERIKSA", 47f, 215f, 12f, text, true)
         txt(c, statusMessage.take(82), 47f, 235f, 10f, muted)
 
         val wiringTab = rect(16f, 264f, w / 2f - 4f, 306f)
@@ -268,8 +268,6 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         }
         oledLine2 = "Jarak: $distanceCm cm"
         statusMessage = simulationLog
-        checked = true
-        passed = true
         invalidate()
     }
 
@@ -386,7 +384,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
     private fun handleTap(x: Float, y: Float) {
         val w = screenW
-        val contentY = y + scrollY
+        val contentY = y
         if (contentY in 130f..174f) {
             when {
                 x < w * .50f -> if (activeTab == 0) checkCircuit() else runDemo()
