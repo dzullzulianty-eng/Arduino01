@@ -8,7 +8,7 @@ NOVAL Robot Lab is a native Android project for learning to assemble an ESP32-WR
 - ESP32-style board and virtual jumper wiring.
 - Wiring validation against a 15-connection NOVAL training circuit.
 - Dedicated **SIMULASI** screen with adjustable virtual HC-SR04 distance (5–200 cm).
-- Demo behavior: below 20 cm, the simulated OLED reports an obstacle, the servo changes to 90°, and the buzzer module turns on; at 20 cm or more, the servo returns to 0° and the buzzer turns off.
+- Demo behavior: after all 15 expected connections are correct, below 20 cm the simulated OLED reports an obstacle, the servo changes to 90°, and the buzzer module turns on; at 20 cm or more, the servo returns to 0° and the buzzer turns off.
 - Manual servo and buzzer test controls.
 - OLED-like status display and a simple simulation log.
 
@@ -46,7 +46,7 @@ The sketch reads an HC-SR04 distance, drives an SG90 servo, controls a 3-pin act
 | ESP32 GND | Buzzer module GND | Buzzer ground |
 | GPIO23 | Buzzer module IN | Buzzer control |
 
-The wiring checker expects these 15 connections for the sample circuit. It checks this one learning exercise; it is not yet a general-purpose electrical rule engine.
+The wiring checker expects these 15 connections for the sample circuit. RUN DEMO is blocked until all 15 are connected correctly. It checks this one learning exercise; it is not yet a general-purpose electrical rule engine.
 
 ## Electrical safety
 
