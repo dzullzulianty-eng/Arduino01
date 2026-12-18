@@ -526,6 +526,7 @@ def audit_android_and_docs() -> None:
                    "rcDischargeUsesStoredCapacitorVoltageAndCorrectCurrentDirection",
                    "capacitorRetainsChargeWhenNoLeakagePathExists",
                    "capacitorDielectricLeakageCausesMeasuredSelfDischarge",
+                   "capacitorSelfDischargeDecreasesMonotonicallyOverTime",
                    "twoCapacitorsShareTheSameNodalNetwork",
                    "capacitorWithoutVoltageReferenceIsMarkedFloating",
                    "invalidCapacitanceAndInvalidPreviousStateAreRejected",
