@@ -285,8 +285,9 @@ def audit_android_and_docs() -> None:
     for field in ("device_oled_connected", "device_sensor_connected", "device_servo_connected",
                   "device_buzzer_connected", "device_button_connected", "device_led_direct_connected"):
         require(field in live_monitor, f"Live monitor is missing circuit flag: {field}")
-    for pin in ('"25"', '"26"', '"27"', '"33"', '"34"', '"18"', '"23"', '"32"'):
-        require(pin in live_monitor, f"Live monitor is missing GPIO channel: {pin}")
+    for marker in ("pin(25)", "pin(26)", "pin(27)", "buttonState", "echoState",
+                   'optInt("18"', 'optInt("23"', "analog_input_32"):
+        require(marker in live_monitor, f"Live monitor is missing GPIO channel: {marker}")
     require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
             "Sketch IDE must expose its supported coding API and running state")
     require("WOKWI MCU" in sketch_ui and "ClipboardManager" in sketch_ui
