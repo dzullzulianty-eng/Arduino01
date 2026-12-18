@@ -555,11 +555,14 @@ private class SketchVirtualMachine(
     private val servoBindings = mutableMapOf<String, Int>()
     private val maxInstructions = 30_000
 
-    fun setup() {
+    fun setup(): Long {
+        loopDelayMs = 0L
+        instructions = 0
         program.defines.forEach { (k, v) -> globals[k] = v }
         program.bitmaps.forEach { (k, v) -> globals[k] = SketchBitmap(v) }
         program.globals.forEach { globals[it.name] = it.initial?.let { expr -> eval(expr) } ?: 0.0 }
         callFunction("setup", emptyList())
+        return loopDelayMs.coerceIn(0L, 5_000L)
     }
 
     fun loopOnce(): Long {
@@ -930,7 +933,7 @@ object SketchRuntimeSession {
                 publishState()
                 // Android is not a hard real-time OS. A 1 ms floor avoids a
                 // busy loop while allowing sub-15 ms sketches to progress.
-                handler.postDelayed(this, wait.coerceIn(1L, 2_000L))
+                handler.postDelayed(this, wait.coerceIn(1L, 5_000L))
             } catch (e: Exception) {
                 if (generation == requestedGeneration) {
                     stopInternal("RUNTIME ERROR: ${e.message ?: "kesalahan tidak diketahui"}")
@@ -990,14 +993,14 @@ object SketchRuntimeSession {
                 ?.apply()
             running = true
             try {
-                vm?.setup()
+                val setupDelay = vm?.setup() ?: 0L
                 if (generation != requestedGeneration) {
                     running = false
                     return@post
                 }
                 appendLog("BUILD VIRTUAL OK • setup() dijalankan pada worker simulasi.")
                 publishState()
-                handler.post(loopTask)
+                handler.postDelayed(loopTask, setupDelay.coerceIn(1L, 5_000L))
             } catch (e: Exception) {
                 if (generation == requestedGeneration) {
                     stopInternal("SETUP ERROR: ${e.message ?: "kesalahan"}")
