@@ -271,6 +271,7 @@ def audit_android_and_docs() -> None:
     pwm_model = read("app/src/main/java/id/noval/robotlab/NovalPwmModel.kt")
     pwm_tests = read("app/src/test/java/id/noval/robotlab/NovalPwmModelTest.kt")
     simulation_clock = read("app/src/main/java/id/noval/robotlab/NovalSimulationClock.kt")
+    loop_timing = read("app/src/main/java/id/noval/robotlab/NovalLoopTiming.kt")
     hc_sr04_model = read("app/src/main/java/id/noval/robotlab/NovalHcSr04Model.kt")
     gpio_model = read("app/src/main/java/id/noval/robotlab/NovalGpioLogic.kt")
     simulation_tests = read("app/src/test/java/id/noval/robotlab/NovalSimulationModelsTest.kt")
@@ -303,6 +304,13 @@ def audit_android_and_docs() -> None:
             "HC-SR04 pulse generation must use the physical timing model and selected air temperature")
     for marker in ("fun reset()", "fun advanceMicros", "fun micros()", "fun millis()", "maxOf(wallMicros, explicitMicros)"):
         require(marker in simulation_clock, f"Monotonic simulation clock missing: {marker}")
+    for marker in ("fun addMicros", "fun addMillis", "fun waitMillis",
+                   "blockedMicros / 1_000L", "maximumWaitMillis"):
+        require(marker in loop_timing, f"Precise loop timing accumulator missing: {marker}")
+    require("loopTiming.addMicros(elapsedMicros)" in sketch_engine
+            and "loopTiming.addMicros(microseconds)" in sketch_engine
+            and "loopTiming.addMillis(milliseconds)" in sketch_engine,
+            "delay and pulseIn time must accumulate at microsecond precision before scheduler rounding")
     for marker in ("MIN_DISTANCE_CM = 2", "MAX_DISTANCE_CM = 400",
                    "331.3 + 0.606 * temperatureC", "fun echoPulseMicros",
                    "fun measurePulseMicros"):
@@ -316,7 +324,11 @@ def audit_android_and_docs() -> None:
                    "hcSr04TimingChangesWithAirTemperature",
                    "hcSr04RejectsOutOfRangeTargetsAndInvalidTemperatures",
                    "hcSr04HonorsPulseInTimeout",
-                   "gpioModeInitialLevelsRespectPullupAndPulldown"):
+                   "gpioModeInitialLevelsRespectPullupAndPulldown",
+                   "loopTimingAggregatesMicrosecondWaitsBeforeRounding",
+                   "loopTimingCombinesDelayAndPulseInTimeWithoutPerCallRounding",
+                   "loopTimingSaturatesAndCapsWorkerWait",
+                   "loopTimingResetClearsThePreviousInvocation"):
         require(marker in simulation_tests, f"Simulation-model regression test missing: {marker}")
     for api in ("fun setup(): Long", "fun loopOnce()", "digitalWrite", "digitalRead", "pulseIn",
                 "Serial.println", "servoWrite", "delayMicroseconds", "ForStmt", "IfStmt",
