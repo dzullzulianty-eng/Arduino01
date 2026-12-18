@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.5.0
+## Current development stage: 1.6.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -19,13 +19,20 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
 
+## v1.6.0 — Diagnostik listrik dan sinkronisasi rangkaian
+
+- Output 3D kini disinkronkan terhadap perubahan wiring/komponen, bukan hanya perubahan sketch. Menyambung atau melepas kabel akan dievaluasi ulang pada frame berikutnya.
+- Pemeriksa rangkaian mendeteksi ketika net ESP32 3V3 disatukan langsung dengan VIN/5V atau suplai eksternal 5V. Dalam kondisi tersebut beban virtual dinonaktifkan dan status POWER FAULT ditampilkan.
+- Diagnostik menghitung pembagi ECHO HC-SR04 nominal: sumber 5.0 V, R1 1 kΩ, R2 1.5 kΩ menghasilkan sekitar 3.00 V pada GPIO34, arus 2.00 mA, dan disipasi R1/R2 sekitar 4/6 mW. Ini adalah kalkulasi ideal berdasarkan nilai model, bukan pengukuran sensor nyata.
+- CI menjalankan unit test JVM untuk rumus pembagi tegangan, masukan tidak valid, dan deteksi pencampuran domain 3.3 V/5 V.
+
 ## v1.5.0 — Monitor GPIO dan koneksi rangkaian secara langsung
 
 IDE kini menampilkan **LIVE GPIO / CIRCUIT MONITOR** yang diperbarui saat sketch berjalan. Panel memperlihatkan mode dan level pin penting (LED GPIO25, NPN GPIO27, TRIG GPIO26, tombol GPIO33), nilai ADC32, sudut servo GPIO18, keluaran buzzer GPIO23, status pulsa ECHO, serta apakah jalur OLED, HC-SR04, servo, buzzer, tombol, dan LED benar-benar tersambung menurut topologi meja 3D.
 
 Panel ini membaca status runtime dan hasil pemeriksa jaringan kabel yang sama dengan meja kerja 3D. Sinyal HIGH pada GPIO tidak otomatis berarti komponen menyala: status koneksi bebannya tetap ditampilkan terpisah. Ini memudahkan diagnosis seperti kabel putus, modul belum terpasang, atau sketch belum mengatur pin.
 
-Monitor ini adalah indikator keadaan logika virtual, bukan logic analyzer berkecepatan tinggi atau alat ukur listrik. Tegangan analog, arus, noise, toleransi komponen, dan waktu propagasi rangkaian belum dihitung secara SPICE; hasilnya tetap model pembelajaran.
+Monitor ini adalah indikator keadaan logika virtual, bukan logic analyzer berkecepatan tinggi atau alat ukur listrik. Di v1.6.0 hanya kalkulasi ideal pembagi ECHO yang dihitung. Rangkaian umum, LED/transistor, tegangan analog, noise, toleransi komponen, dan waktu propagasi belum diselesaikan dengan SPICE; hasilnya tetap model pembelajaran.
 
 ## NOVAL SKETCH IDE — coding dan virtual run
 
@@ -68,7 +75,7 @@ Pemeriksaan 3D menguji jaringan 3V3, 5V, GND, I²C, HC-SR04, servo, buzzer, pemb
 **RUN DEMO** berjalan setelah jaringan wajib lolos. Slider JARAK mengubah input sensor virtual; tombol uji mengubah GPIO33. OLED menampilkan status, horn servo bergerak, buzzer dan LED merespons kondisi alarm.
 
 ### Batas realisme dan keselamatan
-Ini adalah simulator pembelajaran native OpenGL ES dan logika Kotlin, bukan SPICE penuh atau emulator CPU ESP32 yang menjalankan sketch Arduino C++. Perilaku komponen mengikuti model rangkaian NOVAL; bukan pengukuran listrik fisik. Tegangan/arus/temperatur, toleransi pabrik dan timing analog belum dihitung menyeluruh. Ukuran, pitch, dan paket komponen adalah pendekatan dan harus dicocokkan dengan datasheet/barang fisik. GPIO ESP32 tidak tahan 5V; gunakan pembagi ECHO R1/R2, servo memakai 5V eksternal dengan GND bersama, dan jangan gunakan jalur LED untuk motor/relay. Urutan kaki 2N2222 berbeda menurut paket/pabrikan; B/C/E adalah nama fungsi, bukan pinout universal.
+Ini adalah simulator pembelajaran native OpenGL ES dan logika Kotlin, bukan SPICE penuh atau emulator CPU ESP32 yang menjalankan sketch Arduino C++. Perilaku komponen mengikuti model rangkaian NOVAL; bukan pengukuran listrik fisik. Hanya pembagi ECHO yang memiliki perhitungan ideal tegangan/arus; rangkaian umum, temperatur, toleransi pabrik dan timing analog belum dihitung menyeluruh. Ukuran, pitch, dan paket komponen adalah pendekatan dan harus dicocokkan dengan datasheet/barang fisik. GPIO ESP32 tidak tahan 5V; gunakan pembagi ECHO R1/R2, servo memakai 5V eksternal dengan GND bersama, dan jangan gunakan jalur LED untuk motor/relay. Urutan kaki 2N2222 berbeda menurut paket/pabrikan; B/C/E adalah nama fungsi, bukan pinout universal.
 
 ## Meja kerja 3D native
 
