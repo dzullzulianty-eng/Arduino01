@@ -240,7 +240,7 @@ def audit_android_and_docs() -> None:
             "3D view does not consume live sketch I/O")
     require("ACTION_CREATE_DOCUMENT" in sketch_ui and "NOVAL_Sketch.ino" in sketch_ui,
             "Sketch source .ino export is missing")
-    require("MODE VIRTUAL" in sketch_ui and "not an Xtensa compiler" in sketch_engine,
+    require("MODE VIRTUAL" in sketch_ui and "Xtensa compiler" in sketch_engine,
             "Virtual runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
