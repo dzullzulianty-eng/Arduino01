@@ -18,6 +18,8 @@ This folder contains a Wokwi-ready project that compiles and runs the ESP32 Ardu
 - ESP32 GPIO21 / GPIO22 -> OLED SDA / SCL
 - ESP32 GPIO18 -> servo PWM
 - ESP32 GPIO23 -> Wokwi piezo buzzer
+- ESP32 GPIO25 -> 1 kΩ series resistor -> LED anode; LED cathode -> GND
+- ESP32 GPIO33 -> normally-open pushbutton -> GND (`INPUT_PULLUP`; pressed = LOW)
 - The virtual VIN rail powers the HC-SR04 and servo in this Wokwi-only diagram.
 
 ## Important differences from physical NOVAL
@@ -26,4 +28,4 @@ Wokwi's two-pin buzzer represents a passive piezo, so this sketch uses tone()/no
 
 For a real SG90, use a suitable regulated external 5 V supply and share ground with ESP32. Do not assume a physical ESP32 board's VIN/USB rail can supply servo current. Always keep the HC-SR04 ECHO divider/level shifter: ESP32 GPIO is not 5 V tolerant.
 
-This Wokwi project runs Arduino firmware in a virtual MCU. The native NOVAL Android app's SIMULASI tab is still a separate Kotlin behavior demo and does not execute this sketch inside the APK.
+This Wokwi project runs Arduino firmware in a virtual MCU. The LED and pushbutton paths are included in the virtual diagram and sketch. The native NOVAL Android app's SIMULASI tab is still a separate Kotlin behavior demo and does not execute this sketch inside the APK.

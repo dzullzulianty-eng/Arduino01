@@ -2,17 +2,18 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 0.4.0
+## Current development stage: 0.5.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
-- 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply.
+- 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, and four-pin tactile pushbutton.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
 - Power rails are represented as independent top/bottom positive/negative rails, each split at the midpoint (between columns 7 and 8). A rail segment is not assumed to connect through the break.
-- Place the 1 kΩ and 2 kΩ resistors directly across two chosen breadboard holes. The app rejects a resistor whose two legs are on the same electrical strip.
+- Place R1 (1 kΩ), R2 (2 kΩ), and optional R3 (1 kΩ LED current limiter) directly across two chosen breadboard holes. The app rejects a resistor whose two legs are on the same electrical strip.
 - Virtual jumper wires connect board pins, module terminals, and individual breadboard holes. The electrical checker resolves wire connections together with breadboard strip topology.
-- The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. When checked, wires in valid nets are shown green and wires bridging different required nets are shown red.
+- The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
+- The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
 
 ## Breadboard electrical model
@@ -48,16 +49,25 @@ The base nets are:
 
 R1 and R2 can be placed on any pair of different breadboard strips, provided the jumpers connect the correct resistor leads into the ECHO, midpoint, and common-ground nets. Resistor polarity does not matter.
 
+### Optional LED and pushbutton
+
+- LED: ESP32 GPIO25 → R3 1 kΩ → LED anode; LED cathode → common GND. R3 is a series current-limiting resistor and its two legs must remain on separate breadboard nodes. The 1 kΩ value is deliberately conservative for this 3.3 V training circuit.
+- Four-pin tactile pushbutton: A1 and A2 are the internally common pair on one side; B1 and B2 are the internally common pair on the opposite side. Connect either A pin to GPIO33 and either B pin to common GND. Configure GPIO33 as `INPUT_PULLUP`; released reads HIGH and pressed reads LOW. Do not connect the button to 5 V.
+- The checker treats the button as normally open while validating wiring. It models each duplicate pin pair as internally common, but does not short the GPIO input to GND unless the physical button is actually pressed.
+- The app's virtual button is a toggle control for testing logic; it is not an electrical momentary-switch simulation.
+
 ### Electrical safety
 - ESP32 GPIOs are **not 5 V tolerant**. Do not connect HC-SR04 ECHO directly to GPIO34. The divider is required: 1 kΩ in series to the midpoint and 2 kΩ from midpoint to GND. For a nominal 5 V ECHO signal, the ideal unloaded midpoint is about 3.33 V.
 - GPIO34, GPIO35, GPIO36, and GPIO39 are input-only on the original ESP32. Do not use them for output control.
 - Power the SG90 from a suitable regulated external 5 V supply. Join its ground to ESP32 ground. Do not assume the ESP32 DevKit's 5 V rail can provide the servo's peak current.
+- Always use a current-limiting resistor in series with a bare LED. This training circuit uses 1 kΩ from GPIO25 to the LED anode, with the cathode at GND.
+- Use the ESP32 internal pull-up for the button input. Wire the switch between GPIO33 and GND only; pressing the switch intentionally pulls the input LOW.
 - Use a three-pin active buzzer module in this native training circuit. A bare buzzer or a passive two-pin piezo is a different component.
 - Board pin arrangements vary between ESP32 DevKit clones. The illustration follows a common 30-pin DevKit V1 reference layout; confirm the physical silkscreen and vendor pinout before wiring a real board.
 
 ## Simulation limits
 
-The in-app **RUN DEMO** executes a built-in Kotlin behavior model. It does not compile arbitrary Arduino C++ sketches and is not a cycle-accurate ESP32 processor emulator. Its sensor value and actuator outputs are virtual. The breadboard model checks connectivity for this specific NOVAL learning circuit; it is not a general-purpose SPICE simulator and does not calculate arbitrary analog voltage, current, power, signal timing, or component tolerances.
+The in-app **RUN DEMO** executes a built-in Kotlin behavior model. It does not compile arbitrary Arduino C++ sketches and is not a cycle-accurate ESP32 processor emulator. Its sensor value and actuator outputs are virtual. The breadboard model checks connectivity for this specific NOVAL learning circuit and the documented optional LED/button paths; it is not a general-purpose SPICE simulator and does not calculate arbitrary analog voltage, current, power, signal timing, or component tolerances. The built-in virtual pushbutton is a logic control, not a physical momentary-contact simulation.
 
 For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `wokwi/`:
 - Instructions: [wokwi/README.md](wokwi/README.md)
@@ -65,7 +75,7 @@ For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `
 - Arduino firmware: [wokwi/sketch.ino](wokwi/sketch.ino)
 - Libraries: [wokwi/libraries.txt](wokwi/libraries.txt)
 
-The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino](examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino).
+The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino](examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino). It now reads the GPIO33 button with debouncing and controls the GPIO25 LED indicator.
 
 ## Build APK
 

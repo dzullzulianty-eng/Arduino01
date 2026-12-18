@@ -61,6 +61,33 @@
       "attrs": {
         "value": "2000"
       }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_status",
+      "top": 430,
+      "left": 410,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_led",
+      "top": 475,
+      "left": 300,
+      "attrs": {
+        "value": "1000"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_status",
+      "top": 430,
+      "left": -170,
+      "attrs": {
+        "color": "green"
+      }
     }
   ],
   "connections": [
@@ -170,6 +197,36 @@
       "buzzer:2",
       "esp:D23",
       "cyan",
+      []
+    ],
+    [
+      "esp:D25",
+      "r_led:1",
+      "green",
+      []
+    ],
+    [
+      "r_led:2",
+      "led_status:A",
+      "green",
+      []
+    ],
+    [
+      "led_status:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "btn_status:1.l",
+      "esp:D33",
+      "green",
+      []
+    ],
+    [
+      "btn_status:2.l",
+      "esp:GND.1",
+      "black",
       []
     ]
   ],

@@ -272,8 +272,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val body = rect(x, y, x + w, y + h)
         rr(c, body, 13f, Color.rgb(221, 225, 220), Color.rgb(148, 160, 158))
         rr(c, rect(x + 5f, y + 5f, x + w - 5f, y + h - 5f), 10f, Color.rgb(235, 237, 232), Color.rgb(197, 204, 200))
-        txt(c, "BREADBOARD MINI • 15 KOLOM / 10 BARIS", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
-        txt(c, "A–E / F–J: 5 LUBANG TIAP KOLOM TERHUBUNG", x + 12f, y + 35f, 6f, Color.rgb(96, 109, 106))
+        txt(c, "BREADBOARD MINI", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
+        txt(c, "15 KOLOM • A–E / F–J: 5 LUBANG TIAP STRIP", x + 12f, y + 35f, 6f, Color.rgb(96, 109, 106))
 
         val r1 = rect(x + w - 229f, y + 7f, x + w - 158f, y + 29f)
         val r2 = rect(x + w - 153f, y + 7f, x + w - 82f, y + 29f)
@@ -1137,12 +1137,13 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private fun checkCircuit() {
         selected = null
         placingResistorValue = null
+        placingResistorId = null
         resistorFirstHole = null
         val validation = validateCircuit()
         checked = true
         passed = validation.passed
         statusMessage = when {
-            validation.passed -> "Semua jaringan listrik dan posisi R1/R2 sesuai. Breadboard OK."
+            validation.passed -> "Semua jaringan wajib dan komponen opsional sesuai. Breadboard OK."
             validation.shortedNets.isNotEmpty() -> "Ada potensi hubung singkat: ${validation.shortedNets.first()}."
             validation.resistorIssues.isNotEmpty() -> validation.resistorIssues.first()
             else -> "Jaringan belum lengkap: ${validation.missingNets.joinToString(", ")}."

@@ -3,10 +3,8 @@
  * This Wokwi example uses the simulator's passive piezo buzzer.
  *
  * Libraries: ESP32Servo, Adafruit GFX Library, Adafruit SSD1306
- * Physical prototype firmware for the 3-pin active buzzer module is in:
- * examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino
- *
- * HC-SR04 ECHO is connected through a 1k/2k divider in diagram.json.
+ * HC-SR04 ECHO uses a 1k/2k divider. LED uses a 1k series resistor.
+ * GPIO33 pushbutton uses INPUT_PULLUP; pressed = LOW.
  */
 
 #include <Wire.h>
@@ -18,14 +16,32 @@ constexpr uint8_t TRIG_PIN = 5;
 constexpr uint8_t ECHO_PIN = 34;
 constexpr uint8_t SERVO_PIN = 18;
 constexpr uint8_t BUZZER_PIN = 23;
+constexpr uint8_t LED_PIN = 25;
+constexpr uint8_t BUTTON_PIN = 33;
 constexpr uint8_t OLED_SDA = 21;
 constexpr uint8_t OLED_SCL = 22;
 constexpr float OBSTACLE_LIMIT_CM = 20.0f;
 constexpr uint32_t ECHO_TIMEOUT_US = 30000UL;
+constexpr uint32_t BUTTON_DEBOUNCE_MS = 30UL;
 
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 Servo gateServo;
 bool displayReady = false;
+
+bool readButtonPressed() {
+  static bool stableState = HIGH;
+  static bool lastReading = HIGH;
+  static uint32_t lastChangeMs = 0;
+  const bool reading = digitalRead(BUTTON_PIN);
+  if (reading != lastReading) {
+    lastReading = reading;
+    lastChangeMs = millis();
+  }
+  if (millis() - lastChangeMs >= BUTTON_DEBOUNCE_MS) {
+    stableState = reading;
+  }
+  return stableState == LOW;
+}
 
 float readDistanceCm() {
   digitalWrite(TRIG_PIN, LOW);
@@ -33,22 +49,19 @@ float readDistanceCm() {
   digitalWrite(TRIG_PIN, HIGH);
   delayMicroseconds(10);
   digitalWrite(TRIG_PIN, LOW);
-
   const unsigned long duration = pulseIn(ECHO_PIN, HIGH, ECHO_TIMEOUT_US);
   if (duration == 0) return -1.0f;
   return (duration * 0.0343f) / 2.0f;
 }
 
-void showStatus(float distanceCm, bool obstacleDetected) {
+void showStatus(float distanceCm, bool obstacleDetected, bool buttonIsPressed, bool ledOn) {
   if (!displayReady) return;
-
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   display.setTextSize(1);
   display.setCursor(0, 0);
   display.println(F("NOVAL ROBOT LAB"));
   display.println(F("----------------"));
-
   if (distanceCm < 0.0f) {
     display.println(F("Sensor timeout"));
   } else {
@@ -57,12 +70,15 @@ void showStatus(float distanceCm, bool obstacleDetected) {
     display.println(F(" cm"));
     display.println(obstacleDetected ? F("OBSTACLE!") : F("PATH CLEAR"));
   }
-
   display.print(F("Servo: "));
   display.print(obstacleDetected ? 90 : 0);
   display.println(F(" deg"));
   display.print(F("Buzzer: "));
   display.println(obstacleDetected ? F("ON") : F("OFF"));
+  display.print(F("LED: "));
+  display.println(ledOn ? F("ON") : F("OFF"));
+  display.print(F("Button: "));
+  display.println(buttonIsPressed ? F("PRESSED") : F("RELEASED"));
   display.display();
 }
 
@@ -71,11 +87,12 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(LED_PIN, OUTPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
   digitalWrite(TRIG_PIN, LOW);
-
+  digitalWrite(LED_PIN, LOW);
   Wire.begin(OLED_SDA, OLED_SCL);
   displayReady = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
-
   gateServo.setPeriodHertz(50);
   gateServo.attach(SERVO_PIN, 500, 2400);
   gateServo.write(0);
@@ -85,8 +102,10 @@ void loop() {
   const float distanceCm = readDistanceCm();
   const bool obstacleDetected =
       (distanceCm >= 0.0f && distanceCm < OBSTACLE_LIMIT_CM);
-
+  const bool buttonIsPressed = readButtonPressed();
+  const bool ledOn = obstacleDetected || buttonIsPressed;
   gateServo.write(obstacleDetected ? 90 : 0);
+  digitalWrite(LED_PIN, ledOn ? HIGH : LOW);
 
   // Wokwi's two-pin buzzer is a passive piezo component.
   if (obstacleDetected) {
@@ -102,7 +121,6 @@ void loop() {
     Serial.print(distanceCm, 1);
     Serial.println(F(" cm"));
   }
-
-  showStatus(distanceCm, obstacleDetected);
+  showStatus(distanceCm, obstacleDetected, buttonIsPressed, ledOn);
   delay(120);
 }
