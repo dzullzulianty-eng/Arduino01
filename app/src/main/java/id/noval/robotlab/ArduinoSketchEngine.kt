@@ -680,7 +680,16 @@ private class SketchVirtualMachine(
             "digitalRead" -> io.digitalRead(pin).toDouble()
             "analogWrite", "ledcWrite" -> { io.analogWrite(pin, number(b).toInt().coerceIn(0, 255)); 0.0 }
             "analogRead" -> io.analogRead(pin).toDouble()
-            "pulseIn" -> io.pulseIn(pin, number(b).toInt(), number(args.getOrNull(2) ?: 1_000_000).toLong()).toDouble()
+            "pulseIn" -> {
+                val timeoutMicros = number(args.getOrNull(2) ?: 1_000_000).toLong().coerceAtLeast(0L)
+                val beforeMicros = io.micros()
+                val measuredMicros = io.pulseIn(pin, number(b).toInt(), timeoutMicros)
+                val elapsedMicros = (io.micros() - beforeMicros).coerceAtLeast(0L)
+                val elapsedMillis = elapsedMicros / 1_000L +
+                    if (elapsedMicros % 1_000L == 0L) 0L else 1L
+                loopDelayMs = (loopDelayMs + elapsedMillis).coerceAtMost(5_000L)
+                measuredMicros.toDouble()
+            }
             "delay" -> {
                 val milliseconds = number(a).toLong().coerceAtLeast(0).coerceAtMost(5_000)
                 io.delayMillis(milliseconds)
