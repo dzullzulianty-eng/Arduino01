@@ -417,7 +417,6 @@ private class Noval3DRenderer(
     private var transientCircuitRevision = -1L
     private var transientLastStepNanos = 0L
     private var lastTransientTelemetryNanos = 0L
-    private var lastTransientTelemetrySignature = ""
     private val previousCapacitorVoltages = mutableMapOf<String, Double>()
     private var transientCapacitorVoltage = 0.0
     private var transientCapacitorCurrentMilliAmps = 0.0
@@ -675,7 +674,6 @@ private class Noval3DRenderer(
         transientCircuitRevision = -1L
         transientLastStepNanos = 0L
         lastTransientTelemetryNanos = 0L
-        lastTransientTelemetrySignature = ""
         preferences.edit()
             .putFloat("device_transient_c1_voltage_v", 0f)
             .putFloat("device_transient_c1_current_ma", 0f)
@@ -1644,12 +1642,6 @@ private class Noval3DRenderer(
         val voltage = transientCapacitorVoltage
         val current = transientCapacitorCurrentMilliAmps
         val energy = transientCapacitorEnergyMilliJoules
-        val signature = listOf(
-            transientCapacitorStatus,
-            (voltage * 1_000.0).roundToInt(),
-            (current * 100.0).roundToInt(),
-            (energy * 1_000.0).roundToInt()
-        ).joinToString(":")
         val now = SystemClock.elapsedRealtimeNanos()
         if (!force && now - lastTransientTelemetryNanos < 100_000_000L) return
         lastTransientTelemetrySignature = signature
@@ -2092,7 +2084,7 @@ private class Noval3DRenderer(
         ScenePart(PartKind.R2, 6.70f, 2.48f),
         ScenePart(PartKind.R3, 4.65f, 3.10f),
         ScenePart(PartKind.R4, 6.70f, 3.10f),
-        ScenePart(PartKind.CAPACITOR, 6.70f, 3.52f)
+        ScenePart(PartKind.CAPACITOR, 6.70f, 3.42f)
     )
 
     private fun createProgram(vertexSource: String, fragmentSource: String): Int {
