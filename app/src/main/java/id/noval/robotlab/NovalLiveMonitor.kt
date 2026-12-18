@@ -61,9 +61,11 @@ internal object NovalLiveMonitor {
             "device_servo_target_angle_deg", servo.optInt("18", state.optInt("servo", 0))
         ).coerceIn(0, 180)
         val servoPulseMicros = preferences.getInt("device_servo_command_pulse_us", 500)
+        val servoFrameMicros = preferences.getInt("device_servo_frame_period_us", 20_000)
         val servoMotionStatus = preferences.getString("device_servo_motion_status", "OPEN") ?: "OPEN"
         val buzzerHz = preferences.getInt("device_buzzer_signal_frequency_hz", tones.optInt("23", 0))
         val buzzerPeriodMicros = preferences.getInt("device_buzzer_signal_period_us", 0)
+        val buzzerDutyPercent = preferences.getInt("device_buzzer_signal_duty_percent", 0)
         val buzzerStatus = preferences.getString("device_buzzer_signal_status", "OPEN") ?: "OPEN"
         val powerFault = preferences.getBoolean("device_power_fault", false)
         val powerFaultMessage = preferences.getString("device_power_fault_message", "") ?: ""
@@ -97,14 +99,14 @@ internal object NovalLiveMonitor {
             " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
         val line2 = "GPIO26 TRIG ${pin(26)} | GPIO34 ECHO $echoState | GPIO33 BTN $buttonState"
         val buzzerLabel = when (buzzerStatus) {
-            "TONE_SIGNAL" -> "SIGNAL ${buzzerHz}Hz/${buzzerPeriodMicros}us"
+            "TONE_SIGNAL" -> "SIG ${buzzerHz}Hz/P${buzzerPeriodMicros}us ${buzzerDutyPercent}%"
             "OUT_OF_RANGE" -> "${buzzerHz}Hz OUT OF RANGE"
             "DIGITAL" -> "DIGITAL ON"
             "OFF" -> "OFF"
             "POWER_FAULT" -> "POWER FAULT"
             else -> buzzerStatus
         }
-        val line3 = "GPIO18 SERVO ${servoAngle}->${servoTarget}° ${servoPulseMicros}us $servoMotionStatus" +
+        val line3 = "GPIO18 SERVO ${servoAngle}->${servoTarget}° P${servoPulseMicros}/${servoFrameMicros}us $servoMotionStatus" +
             " | GPIO23 BUZZ $buzzerLabel | ADC32 $adc/4095\n" +
             "NET " + listOf(
                 net("OLED", "device_oled_connected"),
