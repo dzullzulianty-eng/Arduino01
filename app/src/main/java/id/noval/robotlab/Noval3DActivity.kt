@@ -50,7 +50,8 @@ private enum class PartKind(
     R1("Resistor R1 • 1kΩ", 0.98f, 0.30f, Color.rgb(204, 173, 119), true),
     R2("Resistor R2 • 1.5kΩ", 0.98f, 0.30f, Color.rgb(204, 173, 119), true),
     R3("Resistor R3 • 1kΩ", 0.98f, 0.30f, Color.rgb(204, 173, 119), true),
-    R4("Resistor R4 • 1kΩ", 0.98f, 0.30f, Color.rgb(204, 173, 119), true)
+    R4("Resistor R4 • 1kΩ", 0.98f, 0.30f, Color.rgb(204, 173, 119), true),
+    CAPACITOR("Kapasitor C1 • 100µF", 0.82f, 0.62f, Color.rgb(35, 105, 167), true)
 }
 
 private data class Wire3D(val from: String, val to: String)
@@ -413,6 +414,15 @@ private class Noval3DRenderer(
     private var lastServoTelemetryNanos = 0L
     private var lastServoTelemetrySignature = ""
     private var lastBuzzerTelemetrySignature = ""
+    private var transientCircuitRevision = -1L
+    private var transientLastStepNanos = 0L
+    private var lastTransientTelemetryNanos = 0L
+    private var lastTransientTelemetrySignature = ""
+    private val previousCapacitorVoltages = mutableMapOf<String, Double>()
+    private var transientCapacitorVoltage = 0.0
+    private var transientCapacitorCurrentMilliAmps = 0.0
+    private var transientCapacitorEnergyMilliJoules = 0.0
+    private var transientCapacitorStatus = "OPEN"
     private var buzzerActive = false
     private var ledActive = false
     private var ledBrightness = 0f
@@ -425,6 +435,10 @@ private class Noval3DRenderer(
         distanceCm = preferences.getInt("distance_cm", 45).coerceIn(
             NovalHcSr04Model.MIN_DISTANCE_CM, NovalHcSr04Model.MAX_DISTANCE_CM
         )
+        previousCapacitorVoltages["C1"] = preferences.getFloat(
+            "device_transient_c1_voltage_v", 0f
+        ).toDouble().coerceIn(-100.0, 100.0)
+        transientCapacitorVoltage = previousCapacitorVoltages["C1"] ?: 0.0
         loadState()
         publishElectricalModel()
     }
@@ -653,6 +667,21 @@ private class Noval3DRenderer(
         servoMotionLastNanos = SystemClock.elapsedRealtimeNanos()
         lastServoTelemetryNanos = 0L
         publishBuzzerTelemetry(0, digitalHigh = false)
+        previousCapacitorVoltages["C1"] = 0.0
+        transientCapacitorVoltage = 0.0
+        transientCapacitorCurrentMilliAmps = 0.0
+        transientCapacitorEnergyMilliJoules = 0.0
+        transientCapacitorStatus = "OPEN"
+        transientCircuitRevision = -1L
+        transientLastStepNanos = 0L
+        lastTransientTelemetryNanos = 0L
+        lastTransientTelemetrySignature = ""
+        preferences.edit()
+            .putFloat("device_transient_c1_voltage_v", 0f)
+            .putFloat("device_transient_c1_current_ma", 0f)
+            .putFloat("device_transient_c1_energy_mj", 0f)
+            .putString("device_transient_c1_status", "OPEN")
+            .apply()
         oledLine1 = "NOVAL SIAP"
         oledLine2 = "Jarak: ${distanceCm} cm"
         saveState()
@@ -885,6 +914,23 @@ private class Noval3DRenderer(
         if (same("r1-a", "r1-b")) issues.add("R1 tersingkat: kedua kaki berada pada satu jaringan.")
         if (same("r2-a", "r2-b")) issues.add("R2 tersingkat: kedua kaki berada pada satu jaringan.")
 
+        val capacitorRequested = parts.any { it.kind == PartKind.CAPACITOR && it.placed } ||
+            wires.any { it.from.startsWith("cap-") || it.to.startsWith("cap-") }
+        if (capacitorRequested) {
+            if (parts.none { it.kind == PartKind.CAPACITOR && it.placed }) {
+                issues.add("Pasang kapasitor C1 100 µF.")
+            } else {
+                if (same("cap-plus", "cap-minus")) {
+                    issues.add("C1 tersingkat: kaki positif dan negatif berada pada satu jaringan.")
+                }
+                when (preferences.getString("device_transient_c1_status", "OPEN")) {
+                    "REVERSED" -> issues.add("C1 terpasang terbalik: periksa polaritas kapasitor elektrolit.")
+                    "OVER_VOLTAGE" -> issues.add("C1 menerima tegangan di atas rating model 6.3 V.")
+                    "FLOATING", "OPEN" -> missing.add("C1 belum berada pada jaringan RC yang memiliki referensi tegangan.")
+                }
+            }
+        }
+
         val ledRequested = parts.any { it.kind == PartKind.LED && it.placed } ||
             parts.any { it.kind == PartKind.R3 && it.placed } ||
             wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
@@ -1022,6 +1068,9 @@ private class Noval3DRenderer(
             PartKind.R2 -> listOf(Triple("r2-a", -1.5f * p, 0f), Triple("r2-b", 1.5f * p, 0f))
             PartKind.R3 -> listOf(Triple("r3-a", -1.5f * p, 0f), Triple("r3-b", 1.5f * p, 0f))
             PartKind.R4 -> listOf(Triple("r4-a", -1.5f * p, 0f), Triple("r4-b", 1.5f * p, 0f))
+            PartKind.CAPACITOR -> listOf(
+                Triple("cap-plus", -0.5f * p, 0f), Triple("cap-minus", 0.5f * p, 0f)
+            )
         }
     }
 
@@ -1037,7 +1086,7 @@ private class Noval3DRenderer(
         val def = terminalPattern(owner).first { it.first == id }
         val y = when (owner.kind) {
             PartKind.SERVO -> 0.22f
-            PartKind.NPN, PartKind.BUTTON, PartKind.LED -> 0.25f
+            PartKind.NPN, PartKind.BUTTON, PartKind.LED, PartKind.CAPACITOR -> 0.25f
             PartKind.R1, PartKind.R2, PartKind.R3, PartKind.R4 -> 0.26f
             else -> 0.275f
         }
@@ -1059,7 +1108,7 @@ private class Noval3DRenderer(
             terminalPattern(part).forEach { (id, x, z) ->
                 val y = when (part.kind) {
                     PartKind.SERVO -> 0.22f
-                    PartKind.NPN, PartKind.BUTTON, PartKind.LED -> 0.25f
+                    PartKind.NPN, PartKind.BUTTON, PartKind.LED, PartKind.CAPACITOR -> 0.25f
                     PartKind.R1, PartKind.R2, PartKind.R3, PartKind.R4 -> 0.26f
                     else -> 0.275f
                 }
@@ -1434,6 +1483,7 @@ private class Noval3DRenderer(
         val snapshot = synchronized(this) {
             syncSketchState()
             advanceServoMotion()
+            advanceTransientCircuit()
             if (dirty || vertexBuffer == null) rebuildMesh()
             Pair(vertexBuffer, vertexCount)
         }
@@ -1824,6 +1874,23 @@ private class Noval3DRenderer(
                 m.box(x, surface + (if (buttonPressed) 0.30f else 0.335f), z, 0.38f, 0.10f, 0.38f, Color.rgb(35, 42, 47))
                 m.box(x, surface + (if (buttonPressed) 0.35f else 0.39f), z, 0.25f, 0.04f, 0.25f, Color.rgb(51, 59, 63))
             }
+            PartKind.CAPACITOR -> {
+                // Generic 100 µF polarized electrolytic capacitor (6.3 V model rating).
+                val voltageFraction = (abs(transientCapacitorVoltage) / 6.3).toFloat().coerceIn(0f, 1f)
+                val shellColor = NovalPwmModel.mixRgb(
+                    Color.rgb(28, 75, 119), Color.rgb(54, 163, 207),
+                    (voltageFraction * 255f).roundToInt()
+                )
+                m.rod(x - 0.5f * columnStep, surface + 0.005f, z,
+                    x - 0.5f * columnStep, surface + 0.18f, z, 0.024f, Color.rgb(199, 179, 128))
+                m.rod(x + 0.5f * columnStep, surface + 0.005f, z,
+                    x + 0.5f * columnStep, surface + 0.18f, z, 0.024f, Color.rgb(199, 179, 128))
+                m.cylinder(x, surface + 0.34f, z, 0.22f, 0.43f, 22, shellColor)
+                m.cylinder(x, surface + 0.56f, z, 0.20f, 0.025f, 22, Color.rgb(177, 185, 188))
+                // Negative-terminal stripe and positive-terminal marker are visible at a glance.
+                m.box(x + 0.145f, surface + 0.37f, z, 0.035f, 0.30f, 0.018f, Color.rgb(220, 226, 225))
+                m.box(x - 0.145f, surface + 0.57f, z, 0.07f, 0.025f, 0.07f, Color.rgb(232, 83, 69))
+            }
             PartKind.R1, PartKind.R2, PartKind.R3, PartKind.R4 -> {
                 val bodyStart = x - 0.22f
                 val bodyEnd = x + 0.22f
@@ -1839,7 +1906,7 @@ private class Noval3DRenderer(
 
         if (kind != PartKind.LED && kind != PartKind.NPN && kind != PartKind.BUTTON &&
             kind != PartKind.SERVO && kind != PartKind.R1 && kind != PartKind.R2 &&
-            kind != PartKind.R3 && kind != PartKind.R4) {
+            kind != PartKind.R3 && kind != PartKind.R4 && kind != PartKind.CAPACITOR) {
             addBoardLeads(m, part, surface)
         }
         m.endTransform()
@@ -1891,7 +1958,8 @@ private class Noval3DRenderer(
         ScenePart(PartKind.R1, 4.65f, 2.48f),
         ScenePart(PartKind.R2, 6.70f, 2.48f),
         ScenePart(PartKind.R3, 4.65f, 3.10f),
-        ScenePart(PartKind.R4, 6.70f, 3.10f)
+        ScenePart(PartKind.R4, 6.70f, 3.10f),
+        ScenePart(PartKind.CAPACITOR, 6.70f, 3.52f)
     )
 
     private fun createProgram(vertexSource: String, fragmentSource: String): Int {
