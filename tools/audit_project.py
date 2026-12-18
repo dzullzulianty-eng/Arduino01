@@ -534,13 +534,21 @@ def audit_android_and_docs() -> None:
             "3D workbench must expose a polarized capacitor with two distinct terminals")
     require("digitalOutputVoltage(" in scene3d
             and "ESP32 GPIO$pin OUTPUT" in scene3d
-            and "tone.optInt(key, 0) > 0" in scene3d,
+            and "toneIsSupported" in scene3d
+            and "NovalBuzzerModel.MIN_SIGNAL_FREQUENCY_HZ" in scene3d,
             "RC solver must receive live digital GPIO and averaged PWM/tone output levels")
     require("advanceTransientCircuit()" in scene3d
             and "NovalTransientElectricalModel.stepBackwardEuler" in scene3d
             and "buildUnionFind()" in scene3d
             and "previousCapacitorVoltages" in scene3d,
             "RC transient solver must consume live circuit topology and retain charge state")
+    require("lastTransientStepMicros = stepMicros" in scene3d
+            and "device_transient_step_us" in scene3d
+            and "device_transient_step_us" in live_monitor,
+            "RC telemetry must expose its actual bounded integration time step")
+    require('"INVALID_DT" -> "C1 ou langkah waktu RC memiliki nilai tidak valid."' in scene3d
+            and '"INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"' in live_monitor,
+            "RC invalid-time-step state must be visible and block circuit validation")
     for field in ("device_transient_c1_status", "device_transient_c1_voltage_v",
                   "device_transient_c1_current_ma", "device_transient_c1_energy_mj"):
         require(field in scene3d, f"Transient capacitor telemetry missing: {field}")
