@@ -33,6 +33,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private val pinRects = mutableMapOf<String, RectF>()
     private val terminalRects = mutableMapOf<String, RectF>()
     private val wireRects = mutableListOf<Pair<RectF, Int>>()
+    private val simButtonRects = mutableMapOf<String, RectF>()
     private val wires = mutableListOf<Wire>()
     private var selected: String? = null
     private var scrollY = 0f
@@ -45,6 +46,14 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private var statusMessage = "Sambungkan pin komponen, lalu tekan PERIKSA."
     private var contentHeight = 1220f
     private var wireListTop = 1100f
+    private var activeTab = 0
+    private var distanceCm = 45
+    private var servoAngle = 0
+    private var buzzerActive = false
+    private var simulationRunning = false
+    private var oledLine1 = "NOVAL SIAP"
+    private var oledLine2 = "Jarak: 45 cm"
+    private var simulationLog = "Atur jarak, lalu tekan RUN DEMO."
     private var screenW = 360f
     private var screenH = 700f
 
@@ -123,7 +132,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         drawHeader(canvas)
         canvas.save()
         canvas.translate(0f, -scrollY)
-        pinRects.clear(); terminalRects.clear(); wireRects.clear()
+        pinRects.clear(); terminalRects.clear(); wireRects.clear(); simButtonRects.clear()
         drawBody(canvas)
         drawWires(canvas)
         drawWireList(canvas)
@@ -151,7 +160,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, run, 10f, Color.rgb(31, 142, 177))
         rr(c, undo, 10f, panel, border)
         rr(c, reset, 10f, panel, border)
-        centerTxt(c, "▶  PERIKSA", run, 12f, Color.WHITE)
+        centerTxt(c, if (activeTab == 0) "▶  PERIKSA" else "▶  RUN DEMO", run, 12f, Color.WHITE)
         centerTxt(c, "UNDO", undo, 11f, text)
         centerTxt(c, "RESET", reset, 11f, text)
 
@@ -164,22 +173,104 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         txt(c, if (checked && passed) "RANGKAIAN BENAR" else if (checked) "PERLU DIPERBAIKI" else "BELUM DIPERIKSA", 47f, 215f, 12f, text, true)
         txt(c, statusMessage.take(82), 47f, 235f, 10f, muted)
 
-        txt(c, "MEJA PERAKITAN", 16f, 275f, 11f, cyan, true)
-        txt(c, "Sentuh terminal pertama, lalu terminal tujuan.", 16f, 292f, 10f, muted)
-        drawEsp32(c, 16f, 305f, w - 32f, 225f)
+        val wiringTab = rect(16f, 264f, w / 2f - 4f, 306f)
+        val simTab = rect(w / 2f + 4f, 264f, w - 16f, 306f)
+        rr(c, wiringTab, 9f, if (activeTab == 0) Color.rgb(31, 109, 137) else panel, border)
+        rr(c, simTab, 9f, if (activeTab == 1) Color.rgb(31, 109, 137) else panel, border)
+        centerTxt(c, "RANGKAIAN", wiringTab, 11f, text)
+        centerTxt(c, "SIMULASI", simTab, 11f, text)
 
-        var y = 544f
-        modules.forEachIndexed { index, module ->
-            drawModule(c, module, 16f, y, w - 32f, index)
-            y += module.height + 10f
+        if (activeTab == 0) {
+            txt(c, "MEJA PERAKITAN", 16f, 329f, 11f, cyan, true)
+            txt(c, "Sentuh terminal pertama, lalu terminal tujuan.", 16f, 346f, 10f, muted)
+            drawEsp32(c, 16f, 359f, w - 32f, 225f)
+
+            var y = 598f
+            modules.forEachIndexed { index, module ->
+                drawModule(c, module, 16f, y, w - 32f, index)
+                y += module.height + 10f
+            }
+            txt(c, "PETUNJUK KESELAMATAN", 16f, y + 7f, 11f, yellow, true)
+            rr(c, rect(16f, y + 18f, w - 16f, y + 98f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
+            txt(c, "GPIO ESP32 hanya aman untuk sinyal 3.3V.", 28f, y + 41f, 10f, text, true)
+            txt(c, "ECHO HC-SR04 harus melewati pembagi tegangan.", 28f, y + 59f, 10f, muted)
+            txt(c, "Servo gunakan 5V eksternal; satukan GND.", 28f, y + 77f, 10f, muted)
+            wireListTop = y + 128f
+            contentHeight = wireListTop + max(1, wires.size) * 31f + 75f
+        } else {
+            drawSimulation(c, w)
         }
-        wireListTop = y + 118f
-        contentHeight = wireListTop + max(1, wires.size) * 31f + 75f
-        txt(c, "PETUNJUK KESELAMATAN", 16f, y + 7f, 11f, yellow, true)
-        rr(c, rect(16f, y + 18f, w - 16f, y + 98f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
-        txt(c, "GPIO ESP32 hanya aman untuk sinyal 3.3V.", 28f, y + 41f, 10f, text, true)
-        txt(c, "ECHO HC-SR04 harus melewati pembagi tegangan.", 28f, y + 59f, 10f, muted)
-        txt(c, "Servo gunakan 5V eksternal; satukan GND.", 28f, y + 77f, 10f, muted)
+    }
+
+    private fun drawSimulation(c: Canvas, w: Float) {
+        txt(c, "MEJA SIMULASI NOVAL", 16f, 329f, 12f, cyan, true)
+        txt(c, "Uji respons sensor dan aktuator secara virtual.", 16f, 347f, 10f, muted)
+
+        rr(c, rect(16f, 362f, w - 16f, 493f), 12f, panel2, border)
+        txt(c, "OLED 0.96 INCI • TAMPILAN ROBOT", 28f, 384f, 10f, muted, true)
+        rr(c, rect(28f, 397f, w - 28f, 477f), 7f, Color.rgb(1, 12, 21), Color.rgb(35, 103, 124))
+        txt(c, oledLine1, 40f, 426f, 15f, Color.rgb(65, 224, 239), true)
+        txt(c, oledLine2, 40f, 450f, 11f, Color.rgb(118, 214, 230))
+
+        rr(c, rect(16f, 505f, w - 16f, 637f), 12f, panel, border)
+        txt(c, "HC-SR04 • JARAK VIRTUAL", 28f, 529f, 11f, text, true)
+        txt(c, "Nilai sensor:", 28f, 554f, 10f, muted)
+        txt(c, "$distanceCm cm", 28f, 588f, 25f, cyan, true)
+        simButton(c, "distance-minus", "− 5 cm", w - 158f, 556f, w - 91f, 596f, Color.rgb(52, 72, 94))
+        simButton(c, "distance-plus", "+ 5 cm", w - 83f, 556f, w - 24f, 596f, Color.rgb(34, 112, 143))
+        txt(c, "Rentang latihan: 5–200 cm", 28f, 617f, 9f, muted)
+
+        rr(c, rect(16f, 649f, w - 16f, 779f), 12f, panel, border)
+        txt(c, "OUTPUT AKTUATOR", 28f, 674f, 11f, text, true)
+        txt(c, "SERVO SG90", 28f, 700f, 10f, muted, true)
+        txt(c, "$servoAngle°", 28f, 733f, 24f, if (servoAngle == 90) green else cyan, true)
+        simButton(c, "servo-toggle", "UJI SERVO", w - 133f, 687f, w - 24f, 726f, Color.rgb(52, 72, 94))
+        txt(c, "BUZZER", 28f, 758f, 10f, muted, true)
+        txt(c, if (buzzerActive) "AKTIF" else "MATI", 103f, 758f, 10f, if (buzzerActive) yellow else muted, true)
+        simButton(c, "buzzer-toggle", if (buzzerActive) "MATIKAN" else "NYALAKAN", w - 133f, 739f, w - 24f, 771f, Color.rgb(52, 72, 94))
+
+        rr(c, rect(16f, 791f, w - 16f, 964f), 12f, Color.rgb(9, 16, 27), border)
+        txt(c, "LOGIKA DEMO ARDUINO", 28f, 816f, 10f, cyan, true)
+        txt(c, "if (distanceCm < 20) {", 28f, 842f, 10f, text)
+        txt(c, "  servo.write(90);", 28f, 861f, 10f, text)
+        txt(c, "  digitalWrite(BUZZER, HIGH);", 28f, 880f, 10f, text)
+        txt(c, "} else {", 28f, 899f, 10f, text)
+        txt(c, "  servo.write(0);", 28f, 918f, 10f, text)
+        txt(c, "  digitalWrite(BUZZER, LOW);", 28f, 937f, 10f, text)
+        txt(c, "}", 28f, 954f, 10f, text)
+
+        rr(c, rect(16f, 976f, w - 16f, 1058f), 12f, if (simulationRunning) Color.rgb(15, 49, 45) else panel, if (simulationRunning) Color.rgb(35, 128, 98) else border)
+        txt(c, if (simulationRunning) "DEMO DIJALANKAN" else "STATUS SIMULASI", 28f, 1002f, 10f, if (simulationRunning) green else muted, true)
+        txt(c, simulationLog.take(52), 28f, 1027f, 10f, text)
+        txt(c, "Catatan: demo perilaku aplikasi, bukan eksekusi sketch C++.", 28f, 1045f, 8f, muted)
+        contentHeight = 1090f
+    }
+
+    private fun simButton(c: Canvas, id: String, label: String, l: Float, t: Float, r: Float, b: Float, color: Int) {
+        val bounds = rect(l, t, r, b)
+        simButtonRects[id] = bounds
+        rr(c, bounds, 8f, color, border)
+        centerTxt(c, label, bounds, 9f, text)
+    }
+
+    private fun runDemo() {
+        simulationRunning = true
+        if (distanceCm < 20) {
+            servoAngle = 90
+            buzzerActive = true
+            oledLine1 = "HALANGAN!"
+            simulationLog = "Jarak $distanceCm cm: servo buka, buzzer aktif."
+        } else {
+            servoAngle = 0
+            buzzerActive = false
+            oledLine1 = "JALUR AMAN"
+            simulationLog = "Jarak $distanceCm cm: servo tutup, buzzer mati."
+        }
+        oledLine2 = "Jarak: $distanceCm cm"
+        statusMessage = simulationLog
+        checked = true
+        passed = true
+        invalidate()
     }
 
     private fun drawEsp32(c: Canvas, x: Float, y: Float, w: Float, h: Float) {
@@ -295,18 +386,48 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
     private fun handleTap(x: Float, y: Float) {
         val w = screenW
-        if (y in 130f..174f) {
+        val contentY = y + scrollY
+        if (contentY in 130f..174f) {
             when {
-                x < w * .50f -> checkCircuit()
-                x < w * .73f -> { selected = null; invalidate() }
-                else -> { wires.clear(); selected = null; checked = false; passed = false; statusMessage = "Semua kabel sudah dihapus."; invalidate() }
+                x < w * .50f -> if (activeTab == 0) checkCircuit() else runDemo()
+                x < w * .73f -> {
+                    if (activeTab == 0) selected = null
+                    else { servoAngle = if (servoAngle == 0) 90 else 0; simulationLog = "Uji manual servo: $servoAngle derajat." }
+                    invalidate()
+                }
+                else -> {
+                    if (activeTab == 0) {
+                        wires.clear(); selected = null; checked = false; passed = false; statusMessage = "Semua kabel sudah dihapus."
+                    } else {
+                        distanceCm = 45; servoAngle = 0; buzzerActive = false; simulationRunning = false
+                        oledLine1 = "NOVAL SIAP"; oledLine2 = "Jarak: 45 cm"
+                        simulationLog = "Simulasi direset."
+                    }
+                    invalidate()
+                }
             }
             return
         }
-        wireRects.firstOrNull { hit(it.first, x, y) }?.let {
+        if (contentY in 264f..306f) {
+            activeTab = if (x < w / 2f) 0 else 1
+            selected = null
+            scrollY = 0f
+            invalidate()
+            return
+        }
+        if (activeTab == 1) {
+            val action = simButtonRects.entries.firstOrNull { hit(it.value, x, contentY) }?.key
+            when (action) {
+                "distance-minus" -> { distanceCm = (distanceCm - 5).coerceAtLeast(5); simulationRunning = false; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; invalidate(); return }
+                "distance-plus" -> { distanceCm = (distanceCm + 5).coerceAtMost(200); simulationRunning = false; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; invalidate(); return }
+                "servo-toggle" -> { servoAngle = if (servoAngle == 0) 90 else 0; simulationLog = "Uji manual servo: $servoAngle derajat."; invalidate(); return }
+                "buzzer-toggle" -> { buzzerActive = !buzzerActive; simulationLog = if (buzzerActive) "Buzzer virtual diaktifkan." else "Buzzer virtual dimatikan."; invalidate(); return }
+            }
+        }
+        wireRects.firstOrNull { hit(it.first, x, contentY) }?.let {
             wires.removeAt(it.second); selected = null; checked = false; statusMessage = "Kabel dihapus."; invalidate(); return
         }
-        val tapped = (pinRects.entries + terminalRects.entries).firstOrNull { hit(it.value, x, y) }?.key
+        val tapped = (pinRects.entries + terminalRects.entries).firstOrNull { hit(it.value, x, contentY) }?.key
         if (tapped != null) {
             if (selected == null) {
                 selected = tapped
