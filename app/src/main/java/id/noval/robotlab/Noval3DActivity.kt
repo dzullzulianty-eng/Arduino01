@@ -606,9 +606,10 @@ private class Noval3DRenderer(
         val status = when {
             powerFault -> "POWER_FAULT"
             !connected -> "OPEN"
-            !driveActive -> "OFF"
-            safeFrequency == 0 -> "DIGITAL"
+            digitalHigh -> "DIGITAL"
+            safeFrequency == 0 -> "OFF"
             !waveform.supported -> "OUT_OF_RANGE"
+            !driveActive -> "OFF"
             else -> "TONE_SIGNAL"
         }
         val signature = listOf(
