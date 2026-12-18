@@ -417,6 +417,7 @@ private class Noval3DRenderer(
     private var transientCircuitRevision = -1L
     private var transientLastStepNanos = 0L
     private var lastTransientTelemetryNanos = 0L
+    private var lastTransientStepMicros = 0L
     private val previousCapacitorVoltages = mutableMapOf<String, Double>()
     private var transientCapacitorVoltage = 0.0
     private var transientCapacitorCurrentMilliAmps = 0.0
@@ -674,6 +675,7 @@ private class Noval3DRenderer(
         transientCircuitRevision = -1L
         transientLastStepNanos = 0L
         lastTransientTelemetryNanos = 0L
+        lastTransientStepMicros = 0L
         preferences.edit()
             .putFloat("device_transient_c1_voltage_v", 0f)
             .putFloat("device_transient_c1_current_ma", 0f)
@@ -1679,7 +1681,7 @@ private class Noval3DRenderer(
             .putFloat("device_transient_c1_current_ma", current.toFloat())
             .putFloat("device_transient_c1_energy_mj", energy.toFloat())
             .putFloat("device_transient_c1_capacitance_uf", 100f)
-            .putInt("device_transient_step_us", 50_000)
+            .putInt("device_transient_step_us", lastTransientStepMicros.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             .apply()
     }
 
