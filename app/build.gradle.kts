@@ -11,8 +11,8 @@ android {
         applicationId = "id.noval.robotlab"
         minSdk = 24
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.5.0"
+        versionCode = 22
+        versionName = "1.6.0"
     }
 
     compileOptions {
@@ -30,6 +30,7 @@ dependencies {
     }
     implementation("androidx.annotation:annotation:1.8.2")
     implementation("androidx.core:core:1.15.0")
+    testImplementation("junit:junit:4.13.2")
 }
 
 
