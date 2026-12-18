@@ -1590,10 +1590,15 @@ private class Noval3DRenderer(
     private fun advanceTransientCircuit() {
         val capacitorPlaced = parts.any { it.kind == PartKind.CAPACITOR && it.placed }
         if (!capacitorPlaced) {
-            if (transientCapacitorStatus != "OPEN") {
-                transientCapacitorStatus = "OPEN"
-                publishTransientCapacitorTelemetry(force = true)
-            }
+            val telemetryChanged = transientCapacitorStatus != "OPEN" ||
+                transientGpioOutputStatus != "IDLE" ||
+                transientGpioOutputMaxCurrentMilliAmps != 0.0 ||
+                transientGpioOutputFaultPin != -1
+            transientCapacitorStatus = "OPEN"
+            transientGpioOutputStatus = "IDLE"
+            transientGpioOutputMaxCurrentMilliAmps = 0.0
+            transientGpioOutputFaultPin = -1
+            if (telemetryChanged) publishTransientCapacitorTelemetry(force = true)
             return
         }
 
