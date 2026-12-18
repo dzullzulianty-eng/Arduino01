@@ -924,6 +924,9 @@ private class Noval3DRenderer(
                 when (preferences.getString("device_transient_c1_status", "OPEN")) {
                     "REVERSED" -> issues.add("C1 terpasang terbalik: periksa polaritas kapasitor elektrolit.")
                     "OVER_VOLTAGE" -> issues.add("C1 menerima tegangan di atas rating model 6.3 V.")
+                    "POWER_FAULT" -> shorts.add("Sumber rangkaian RC bertabrakan; periksa GPIO dan rail suplai.")
+                    "INVALID" -> issues.add("C1 atau langkah waktu RC memiliki nilai tidak valid.")
+                    "BYPASSED" -> issues.add("C1 ter-bypass: kedua terminal berada pada node yang sama.")
                     "FLOATING", "OPEN" -> missing.add("C1 belum berada pada jaringan RC yang memiliki referensi tegangan.")
                 }
             }
@@ -1669,7 +1672,6 @@ private class Noval3DRenderer(
         val energy = transientCapacitorEnergyMilliJoules
         val now = SystemClock.elapsedRealtimeNanos()
         if (!force && now - lastTransientTelemetryNanos < 100_000_000L) return
-        lastTransientTelemetrySignature = signature
         lastTransientTelemetryNanos = now
         preferences.edit()
             .putString("device_transient_c1_status", transientCapacitorStatus)
