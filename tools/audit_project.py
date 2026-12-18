@@ -494,6 +494,7 @@ def audit_android_and_docs() -> None:
                    "waveformAlternatesHighAndLowWithinEachPeriod",
                    "supportedFrequencyBoundariesHaveFinitePeriods",
                    "unsupportedFrequencyIsReportedInsteadOfInventingWaveform",
+                   "unsupportedToneDoesNotEnergizeActiveBuzzerInput",
                    "activeBuzzerAcceptsDigitalHighOrToneDrive"):
         require(marker in buzzer_tests, f"Buzzer regression test missing: {marker}")
     require("NovalBuzzerModel.waveform" in scene3d
