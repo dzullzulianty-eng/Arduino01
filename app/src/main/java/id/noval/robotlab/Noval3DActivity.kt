@@ -361,6 +361,7 @@ private class Noval3DRenderer(
 
     private var simulationRunning = false
     private var appliedSketchRevision = -1L
+    private var appliedCircuitRevision = -1L
     private var lastSketchWiringNotice = ""
     private var distanceCm = 45
     private var servoAngle = 0
@@ -756,6 +757,7 @@ private class Noval3DRenderer(
         if (same("esp-3V3", "esp-GND")) shorts.add("3V3 tersambung langsung ke GND")
         if (same("ext5-vcc", "esp-GND")) shorts.add("+5V tersambung langsung ke GND")
         if (same("esp-VIN5V", "esp-GND")) shorts.add("VIN/5V tersambung langsung ke GND")
+        shorts.addAll(NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) })
         return Check3DResult(missing.distinct(), issues.distinct(), shorts.distinct())
     }
 
@@ -1082,6 +1084,13 @@ private class Noval3DRenderer(
             same("npn-emitter", "esp-GND") &&
             resistorBridge("esp-GPIO27", "npn-base", "r4-a", "r4-b")
 
+        val powerFaults = NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) }
+        val powerFaultMessage = powerFaults.firstOrNull().orEmpty()
+        val divider = if (sensorConnected && powerFaults.isEmpty()) {
+            NovalElectricalModel.calculateDividerVoltage(5.0, 1_000.0, 1_500.0)
+        } else null
+        val circuitRevision = preferences.getLong("circuit_revision", 0L) + 1L
+
         preferences.edit()
             .putBoolean("device_sensor_connected", sensorConnected)
             .putBoolean("device_button_connected", buttonConnected)
@@ -1090,6 +1099,13 @@ private class Noval3DRenderer(
             .putBoolean("device_oled_connected", oledConnected)
             .putBoolean("device_led_direct_connected", ledDirectConnected)
             .putBoolean("device_led_npn_connected", ledNpnConnected)
+            .putBoolean("device_power_fault", powerFaults.isNotEmpty())
+            .putString("device_power_fault_message", powerFaultMessage)
+            .putFloat("device_echo_divider_voltage_v", (divider?.outputVoltage ?: 0.0).toFloat())
+            .putFloat("device_echo_divider_current_ma", (divider?.currentMilliAmps ?: 0.0).toFloat())
+            .putFloat("device_echo_r1_power_mw", (divider?.upperPowerMilliwatts ?: 0.0).toFloat())
+            .putFloat("device_echo_r2_power_mw", (divider?.lowerPowerMilliwatts ?: 0.0).toFloat())
+            .putLong("circuit_revision", circuitRevision)
             .apply()
     }
 
@@ -1228,8 +1244,10 @@ private class Noval3DRenderer(
 
     private fun syncSketchState() {
         val revision = preferences.getLong("sketch_revision", 0L)
-        if (revision == appliedSketchRevision) return
+        val circuitRevision = preferences.getLong("circuit_revision", 0L)
+        if (revision == appliedSketchRevision && circuitRevision == appliedCircuitRevision) return
         appliedSketchRevision = revision
+        appliedCircuitRevision = circuitRevision
         val json = runCatching {
             JSONObject(preferences.getString("sketch_live_state", "{}") ?: "{}")
         }.getOrNull() ?: return
@@ -1242,42 +1260,51 @@ private class Noval3DRenderer(
         val gpio27High = gpio.optInt("27", 0) != 0 || pwm.optInt("27", 0) > 0
         val gpio23High = gpio.optInt("23", 0) != 0 || tone.optInt("23", 0) > 0
 
-        // Pin output only drives a component when the virtual circuit has a matching net.
-        ledActive = (gpio25High && preferences.getBoolean("device_led_direct_connected", false)) ||
+        // Pin output drives a load only while its net is connected and no incompatible
+        // 3.3 V / 5 V power domains are shorted together.
+        val powerFault = preferences.getBoolean("device_power_fault", false)
+        ledActive = !powerFault && (
+            (gpio25High && preferences.getBoolean("device_led_direct_connected", false)) ||
             (gpio27High && preferences.getBoolean("device_led_npn_connected", false))
-        buzzerActive = gpio23High && preferences.getBoolean("device_buzzer_connected", false)
-        servoAngle = if (preferences.getBoolean("device_servo_connected", false)) {
+        )
+        buzzerActive = !powerFault && gpio23High && preferences.getBoolean("device_buzzer_connected", false)
+        servoAngle = if (!powerFault && preferences.getBoolean("device_servo_connected", false)) {
             json.optInt("servo", 0).coerceIn(0, 180)
         } else 0
 
-        if (preferences.getBoolean("device_oled_connected", false)) {
+        if (!powerFault && preferences.getBoolean("device_oled_connected", false)) {
             oledLine1 = json.optString("oled1", "NOVAL SIAP")
             oledLine2 = json.optString("oled2", "")
             oledFrameBytes = runCatching {
                 Base64.decode(json.optString("lcdFrame", ""), Base64.DEFAULT).copyOf(1024)
             }.getOrDefault(ByteArray(1024))
         } else {
-            oledLine1 = "OLED BELUM TERHUBUNG"
-            oledLine2 = "Periksa GPIO21/22 dan daya"
+            if (powerFault) {
+                oledLine1 = "POWER DOMAIN FAULT"
+                oledLine2 = "Periksa rail 3V3 / 5V"
+            } else {
+                oledLine1 = "OLED BELUM TERHUBUNG"
+                oledLine2 = "Periksa GPIO21/22 dan daya"
+            }
             oledFrameBytes = ByteArray(1024)
         }
 
+        val missing = mutableListOf<String>()
         if (simulationRunning) {
-            val missing = mutableListOf<String>()
             if (!preferences.getBoolean("device_sensor_connected", false)) missing.add("HC-SR04")
             if (!preferences.getBoolean("device_button_connected", false)) missing.add("tombol")
             if (!preferences.getBoolean("device_buzzer_connected", false)) missing.add("buzzer")
             if (!preferences.getBoolean("device_servo_connected", false)) missing.add("servo")
             if (!preferences.getBoolean("device_oled_connected", false)) missing.add("OLED")
-            val notice = if (missing.isEmpty()) "" else {
-                "Sketch berjalan; komponen belum terhubung: " + missing.joinToString(", ") + "."
-            }
-            if (notice != lastSketchWiringNotice) {
-                if (notice.isNotEmpty()) report(notice)
-                lastSketchWiringNotice = notice
-            }
-        } else {
-            lastSketchWiringNotice = ""
+        }
+        val notice = when {
+            powerFault -> preferences.getString("device_power_fault_message", "Kesalahan domain daya.") ?: "Kesalahan domain daya."
+            missing.isNotEmpty() -> "Sketch berjalan; komponen belum terhubung: " + missing.joinToString(", ") + "."
+            else -> ""
+        }
+        if (notice != lastSketchWiringNotice) {
+            if (notice.isNotEmpty()) report(notice)
+            lastSketchWiringNotice = notice
         }
         dirty = true
     }

@@ -37,7 +37,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Android lint and debug build
-        run: gradle --no-daemon lintDebug assembleDebug
+        run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
 
       - name: Generate APK checksum
         run: sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/app-debug.apk.sha256
