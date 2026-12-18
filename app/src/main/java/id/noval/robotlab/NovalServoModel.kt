@@ -33,6 +33,13 @@ internal object NovalServoModel {
         return MIN_PULSE_MICROS + (angle * pulseSpan + 90) / 180
     }
 
+    /** Whether the ideal 50 Hz control pulse is HIGH at a given frame phase. */
+    fun signalHighAt(angleDegrees: Int, phaseMicros: Long): Boolean {
+        val framePhase = ((phaseMicros % FRAME_PERIOD_MICROS) + FRAME_PERIOD_MICROS) %
+            FRAME_PERIOD_MICROS
+        return framePhase < pulseWidthMicros(angleDegrees).toLong()
+    }
+
     /** Convert an incoming pulse width back to the equivalent clamped shaft angle. */
     fun angleFromPulseWidthMicros(pulseWidthMicros: Int): Double {
         val pulse = pulseWidthMicros.coerceIn(MIN_PULSE_MICROS, MAX_PULSE_MICROS)
