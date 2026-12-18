@@ -16,6 +16,21 @@ class NovalTransientElectricalModelTest {
     )
 
     @Test
+    fun gpioOutputSourceTracksDigitalHighAndLowLevels() {
+        assertEquals(3.3, NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 1)!!, 0.0)
+        assertEquals(0.0, NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 0)!!, 0.0)
+        assertEquals(null, NovalTransientElectricalModel.digitalOutputVoltage("INPUT", 1))
+    }
+
+    @Test
+    fun gpioPwmUsesAverageDutyVoltageForSlowRcLoads() {
+        assertEquals(0.0, NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 1, 0)!!, 0.0)
+        assertEquals(3.3, NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 0, 255)!!, 0.0)
+        assertEquals(3.3 * (128.0 / 255.0),
+            NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 1, 128)!!, 1e-9)
+    }
+
+    @Test
     fun rcChargingFirstBackwardEulerStepMatchesCompanionModel() {
         val result = NovalTransientElectricalModel.stepBackwardEuler(
             supply, resistor, capacitor, emptyMap(), 0.01
