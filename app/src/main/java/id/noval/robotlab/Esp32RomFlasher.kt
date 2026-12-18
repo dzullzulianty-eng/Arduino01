@@ -97,7 +97,7 @@ internal class Esp32RomFlasher(
     private fun verifyMd5(image: FirmwareImage) {
         val request = uint32(image.offset) + uint32(image.bytes.size) + uint32(0) + uint32(0)
         val response = command(CMD_SPI_FLASH_MD5, request, timeoutMs = 15000)
-        if (response.size < 36) {
+        if (response.size < 32) {
             throw IOException("Respons verifikasi MD5 terlalu pendek untuk " + image.name)
         }
         val remote = String(response.copyOfRange(0, 32), Charsets.US_ASCII).trim()
