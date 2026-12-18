@@ -26,15 +26,28 @@ class MainActivity : Activity() {
 private data class Terminal(val id: String, val label: String, val kind: String)
 private data class Wire(val from: String, val to: String)
 private data class Module(val title: String, val description: String, val terminals: List<Terminal>, val height: Float)
+private data class ResistorPlacement(val id: String, val value: String, val firstHole: String, val secondHole: String)
+private data class CircuitValidation(
+    val missingNets: List<String>,
+    val shortedNets: List<String>,
+    val resistorIssues: List<String>
+) {
+    val passed: Boolean get() = missingNets.isEmpty() && shortedNets.isEmpty() && resistorIssues.isEmpty()
+}
 
 private class NovalSimulatorView(context: android.content.Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pinRects = mutableMapOf<String, RectF>()
     private val terminalRects = mutableMapOf<String, RectF>()
+    private val breadboardHoleRects = mutableMapOf<String, RectF>()
+    private val breadboardButtonRects = mutableMapOf<String, RectF>()
     private val wireRects = mutableListOf<Pair<RectF, Int>>()
     private val simButtonRects = mutableMapOf<String, RectF>()
     private val wires = mutableListOf<Wire>()
+    private val resistorPlacements = mutableListOf<ResistorPlacement>()
+    private var placingResistorValue: String? = null
+    private var resistorFirstHole: String? = null
     private var selected: String? = null
     private var scrollY = 0f
     private var downY = 0f
@@ -83,10 +96,6 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             Terminal("sonar-vcc", "VCC 5V", "power"), Terminal("sonar-gnd", "GND", "ground"),
             Terminal("sonar-trig", "TRIG", "signal"), Terminal("sonar-echo", "ECHO 5V", "signal")
         ), 132f),
-        Module("PEMBAGI TEGANGAN ECHO", "Resistor 1 kΩ seri dan 2 kΩ ke GND • titik tengah ≈ 3.3V", listOf(
-            Terminal("divider-r1-in", "1K IN", "signal"), Terminal("divider-r1-out", "1K OUT", "signal"),
-            Terminal("divider-r2-in", "2K IN", "signal"), Terminal("divider-r2-out", "2K GND", "ground")
-        ), 132f),
         Module("SERVO MICRO SG90", "Kabel cokelat GND • merah +5V eksternal • oranye SIGNAL", listOf(
             Terminal("servo-vcc", "VCC 5V", "power"), Terminal("servo-gnd", "GND", "ground"),
             Terminal("servo-sig", "SIGNAL", "signal")
@@ -100,17 +109,18 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         ), 116f)
     )
 
-    private val expected = listOf(
-        Wire("esp-3V3", "oled-vcc"), Wire("esp-GND", "oled-gnd"),
-        Wire("esp-GPIO21", "oled-sda"), Wire("esp-GPIO22", "oled-scl"),
-        Wire("esp-VIN5V", "sonar-vcc"), Wire("esp-GND2", "sonar-gnd"),
-        Wire("esp-GPIO5", "sonar-trig"),
-        Wire("sonar-echo", "divider-r1-in"), Wire("divider-r1-out", "divider-r2-in"),
-        Wire("divider-r1-out", "esp-GPIO34"), Wire("divider-r2-out", "esp-GND2"),
-        Wire("ext5-vcc", "servo-vcc"), Wire("ext5-gnd", "servo-gnd"),
-        Wire("ext5-gnd", "esp-GND2"), Wire("esp-GPIO18", "servo-sig"),
-        Wire("esp-3V3", "buzz-vcc"), Wire("esp-GND", "buzz-gnd"),
-        Wire("esp-GPIO23", "buzz-sig")
+    // Required electrical nets. Breadboard holes on one internal metal strip resolve to one node.
+    private val requiredNets = listOf(
+        "3V3 / OLED + BUZZER" to listOf("esp-3V3", "oled-vcc", "buzz-vcc"),
+        "GND / OLED + BUZZER" to listOf("esp-GND", "oled-gnd", "buzz-gnd"),
+        "I2C SDA" to listOf("esp-GPIO21", "oled-sda"),
+        "I2C SCL" to listOf("esp-GPIO22", "oled-scl"),
+        "HC-SR04 +5V" to listOf("esp-VIN5V", "sonar-vcc"),
+        "COMMON GND / SENSOR + SERVO" to listOf("esp-GND2", "sonar-gnd", "ext5-gnd", "servo-gnd"),
+        "HC-SR04 TRIG" to listOf("esp-GPIO5", "sonar-trig"),
+        "SERVO +5V" to listOf("ext5-vcc", "servo-vcc"),
+        "SERVO SIGNAL" to listOf("esp-GPIO18", "servo-sig"),
+        "BUZZER SIGNAL" to listOf("esp-GPIO23", "buzz-sig")
     )
 
     init { isFocusable = true }
@@ -146,7 +156,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         drawHeader(canvas)
         canvas.save()
         canvas.translate(0f, -scrollY)
-        pinRects.clear(); terminalRects.clear(); wireRects.clear(); simButtonRects.clear()
+        pinRects.clear(); terminalRects.clear(); breadboardHoleRects.clear()
+        breadboardButtonRects.clear(); wireRects.clear(); simButtonRects.clear()
         drawBody(canvas)
         drawWires(canvas)
         drawWireList(canvas)
@@ -159,7 +170,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, rect(14f, 11f, 54f, 51f), 12f, cyan)
         centerTxt(c, "N", rect(14f, 11f, 54f, 51f), 22f, Color.rgb(5, 25, 35))
         txt(c, "NOVAL ROBOT LAB", 64f, 29f, 16f, text, true)
-        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.2", 64f, 45f, 9f, muted)
+        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.4", 64f, 45f, 9f, muted)
         txt(c, "BETA", screenW - 49f, 34f, 10f, cyan, true)
     }
 
@@ -196,10 +207,11 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
         if (activeTab == 0) {
             txt(c, "MEJA PERAKITAN", 16f, 329f, 11f, cyan, true)
-            txt(c, "Sentuh terminal pertama, lalu terminal tujuan.", 16f, 346f, 10f, muted)
+            txt(c, "Pasang kabel ke titik kontak, atau pilih resistor lalu dua lubang.", 16f, 346f, 9f, muted)
             drawEsp32(c, 16f, 359f, w - 32f, 218f)
+            drawBreadboard(c, 16f, 592f, w - 32f, 240f)
 
-            var y = 598f
+            var y = 849f
             modules.forEachIndexed { index, module ->
                 drawModule(c, module, 16f, y, w - 32f, index)
                 y += module.height + 10f
@@ -211,9 +223,295 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             txt(c, "Hasil pembagi dari 5V ≈ 3.33V pada GPIO.", 28f, y + 77f, 9f, muted)
             txt(c, "Servo perlu 5V eksternal dan GND bersama.", 28f, y + 95f, 9f, muted)
             wireListTop = y + 142f
-            contentHeight = wireListTop + max(1, wires.size) * 31f + 75f
+            contentHeight = wireListTop + max(1, wires.size) * 31f + resistorPlacements.size * 27f + 112f
         } else {
             drawSimulation(c, w)
+        }
+    }
+
+    private fun breadboardNode(id: String): String? {
+        val parts = id.split("-")
+        if (parts.size < 3 || parts[0] != "bb") return null
+        return when (parts[1]) {
+            "hole" -> {
+                if (parts.size != 4) return null
+                val row = parts[2].uppercase()
+                val column = parts[3].toIntOrNull() ?: return null
+                when (row) {
+                    "A", "B", "C", "D", "E" -> "strip-upper-$column"
+                    "F", "G", "H", "I", "J" -> "strip-lower-$column"
+                    else -> null
+                }
+            }
+            "rail" -> {
+                if (parts.size != 5) return null
+                val section = parts[2]
+                val polarity = parts[3]
+                val column = parts[4].toIntOrNull() ?: return null
+                val segment = if (column <= 7) 1 else 2
+                "rail-$section-$polarity-$segment"
+            }
+            else -> null
+        }
+    }
+
+    private fun drawBreadboard(c: Canvas, x: Float, y: Float, w: Float, h: Float) {
+        // Mini solderless breadboard: 15 columns, two isolated 5-hole terminal banks,
+        // and four power rails. Every rail is split between columns 7 and 8.
+        val body = rect(x, y, x + w, y + h)
+        rr(c, body, 13f, Color.rgb(221, 225, 220), Color.rgb(148, 160, 158))
+        rr(c, rect(x + 5f, y + 5f, x + w - 5f, y + h - 5f), 10f, Color.rgb(235, 237, 232), Color.rgb(197, 204, 200))
+        txt(c, "BREADBOARD MINI • 400 TIE POINTS", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
+
+        val r1 = rect(x + w - 166f, y + 7f, x + w - 88f, y + 29f)
+        val r2 = rect(x + w - 82f, y + 7f, x + w - 7f, y + 29f)
+        breadboardButtonRects["place-r1"] = r1
+        breadboardButtonRects["place-r2"] = r2
+        rr(c, r1, 6f, if (placingResistorValue == "1kΩ") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
+        rr(c, r2, 6f, if (placingResistorValue == "2kΩ") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
+        centerTxt(c, "PASANG 1kΩ", r1, 7f, Color.rgb(33, 48, 52))
+        centerTxt(c, "PASANG 2kΩ", r2, 7f, Color.rgb(33, 48, 52))
+
+        val gridLeft = x + 39f
+        val gridRight = x + w - 25f
+        val colStep = (gridRight - gridLeft) / 14f
+        fun cx(col: Int) = gridLeft + (col - 1) * colStep
+
+        // Four rail rows. Red is positive, blue is ground/negative. Each row has a physical break.
+        val rails = listOf(
+            Triple("top", "plus", y + 48f),
+            Triple("top", "minus", y + 61f),
+            Triple("bottom", "plus", y + 218f),
+            Triple("bottom", "minus", y + 231f)
+        )
+        rails.forEach { (section, polarity, cy) ->
+            val color = if (polarity == "plus") Color.rgb(205, 67, 65) else Color.rgb(65, 121, 170)
+            for (segmentStart in listOf(1, 8)) {
+                val segmentEnd = if (segmentStart == 1) 7 else 15
+                stroke(Color.rgb(170, 180, 177), 0.8f)
+                c.drawLine(cx(segmentStart), cy, cx(segmentEnd), cy, p)
+                for (col in segmentStart..segmentEnd) {
+                    val id = "bb-rail-$section-$polarity-$col"
+                    val hit = rect(cx(col) - 5f, cy - 5f, cx(col) + 5f, cy + 5f)
+                    breadboardHoleRects[id] = hit
+                    terminalRects[id] = hit
+                    fill(color); c.drawCircle(cx(col), cy, 2.7f, p)
+                }
+            }
+            txt(c, if (polarity == "plus") "+" else "−", x + 12f, cy + 3f, 11f, color, true)
+        }
+        // Printed numbers along the upper terminal bank.
+        for (col in 1..15 step 1) {
+            txt(c, col.toString(), cx(col) - 2f, y + 77f, 5.5f, Color.rgb(102, 115, 113))
+        }
+
+        val topRows = listOf("A", "B", "C", "D", "E")
+        val bottomRows = listOf("F", "G", "H", "I", "J")
+        val topStart = y + 88f
+        val bottomStart = y + 158f
+        val rowStep = 10f
+
+        topRows.forEachIndexed { index, row ->
+            val cy = topStart + index * rowStep
+            txt(c, row, x + 13f, cy + 2.5f, 7f, Color.rgb(85, 101, 100), true)
+            for (col in 1..15) {
+                val id = "bb-hole-$row-$col"
+                val hit = rect(cx(col) - 4.7f, cy - 4.7f, cx(col) + 4.7f, cy + 4.7f)
+                breadboardHoleRects[id] = hit
+                terminalRects[id] = hit
+                fill(if (selected == id || resistorFirstHole == id) Color.rgb(238, 153, 49) else Color.rgb(104, 116, 112))
+                c.drawCircle(cx(col), cy, 2.5f, p)
+                stroke(Color.rgb(250, 251, 246), 0.6f); c.drawCircle(cx(col), cy, 3.2f, p)
+            }
+        }
+
+        // Deep center channel isolates A-E from F-J and visually represents the IC trench.
+        rr(c, rect(x + 28f, y + 143f, x + w - 12f, y + 152f), 2f, Color.rgb(183, 190, 185))
+        stroke(Color.rgb(135, 145, 141), 0.7f); c.drawLine(x + 32f, y + 147.5f, x + w - 15f, y + 147.5f, p)
+
+        bottomRows.forEachIndexed { index, row ->
+            val cy = bottomStart + index * rowStep
+            txt(c, row, x + 13f, cy + 2.5f, 7f, Color.rgb(85, 101, 100), true)
+            for (col in 1..15) {
+                val id = "bb-hole-$row-$col"
+                val hit = rect(cx(col) - 4.7f, cy - 4.7f, cx(col) + 4.7f, cy + 4.7f)
+                breadboardHoleRects[id] = hit
+                terminalRects[id] = hit
+                fill(if (selected == id || resistorFirstHole == id) Color.rgb(238, 153, 49) else Color.rgb(104, 116, 112))
+                c.drawCircle(cx(col), cy, 2.5f, p)
+                stroke(Color.rgb(250, 251, 246), 0.6f); c.drawCircle(cx(col), cy, 3.2f, p)
+            }
+        }
+
+        // Small red/blue ticks at the middle split: rails are NOT assumed continuous end-to-end.
+        val splitX = (cx(7) + cx(8)) / 2f
+        stroke(Color.rgb(220, 225, 219), 2.3f)
+        rails.forEach { (_, _, cy) -> c.drawLine(splitX, cy - 4f, splitX, cy + 4f, p) }
+        txt(c, "RAIL TERPISAH DI TENGAH", x + 12f, y + h - 4f, 5.5f, Color.rgb(96, 109, 106))
+
+        resistorPlacements.forEach { drawResistorOnBreadboard(c, it) }
+        if (resistorFirstHole != null) {
+            val center = breadboardHoleRects[resistorFirstHole!!]?.let { point(it) }
+            if (center != null) {
+                fill(Color.rgb(246, 174, 65)); c.drawCircle(center.first, center.second, 5f, p)
+            }
+        }
+        if (placingResistorValue != null) {
+            txt(c, "PILIH 2 LUBANG UNTUK $placingResistorValue", x + 12f, y + h - 16f, 7f, Color.rgb(150, 89, 31), true)
+        }
+    }
+
+    private fun drawResistorOnBreadboard(c: Canvas, placement: ResistorPlacement) {
+        val first = breadboardHoleRects[placement.firstHole] ?: return
+        val second = breadboardHoleRects[placement.secondHole] ?: return
+        val (x1, y1) = point(first)
+        val (x2, y2) = point(second)
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (distance < 1f) return
+        val angle = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+        val cx = (x1 + x2) / 2f
+        val cy = (y1 + y2) / 2f
+        val bodyLength = min(24f, max(12f, distance * 0.56f))
+        c.save()
+        c.rotate(angle, cx, cy)
+        stroke(Color.rgb(158, 123, 72), 1.2f)
+        c.drawLine(x1, cy, cx - bodyLength / 2f, cy, p)
+        c.drawLine(cx + bodyLength / 2f, cy, x2, cy, p)
+        rr(c, rect(cx - bodyLength / 2f, cy - 3.7f, cx + bodyLength / 2f, cy + 3.7f), 3f, Color.rgb(210, 185, 139), Color.rgb(138, 112, 77))
+        val bands = if (placement.value == "1kΩ") {
+            listOf(Color.rgb(115, 69, 39), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+        } else {
+            listOf(Color.rgb(185, 55, 42), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+        }
+        val offsets = listOf(-bodyLength * .30f, -bodyLength * .10f, bodyLength * .10f, bodyLength * .30f)
+        offsets.forEachIndexed { index, offset ->
+            fill(bands[index])
+            c.drawRect(cx + offset - 0.8f, cy - 3.5f, cx + offset + 0.8f, cy + 3.5f, p)
+        }
+        c.restore()
+    }
+
+    private fun buildConnectivity(): Map<String, String> {
+        val allIds = mutableSetOf<String>()
+        wires.forEach { allIds.add(it.from); allIds.add(it.to) }
+        requiredNets.forEach { allIds.addAll(it.second) }
+        // Register every actual terminal on the mini breadboard.
+        for (column in 1..15) {
+            listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J").forEach { row ->
+                allIds.add("bb-hole-$row-$column")
+            }
+            listOf(
+                "bb-rail-top-plus-$column", "bb-rail-top-minus-$column",
+                "bb-rail-bottom-plus-$column", "bb-rail-bottom-minus-$column"
+            ).forEach { allIds.add(it) }
+        }
+
+        val parent = mutableMapOf<String, String>()
+        allIds.forEach { parent[it] = it }
+
+        fun root(value: String): String {
+            val current = parent[value] ?: value
+            if (current == value) return value
+            val resolved = root(current)
+            parent[value] = resolved
+            return resolved
+        }
+        fun join(a: String, b: String) {
+            if (!parent.containsKey(a)) parent[a] = a
+            if (!parent.containsKey(b)) parent[b] = b
+            val rootA = root(a)
+            val rootB = root(b)
+            if (rootA != rootB) parent[rootB] = rootA
+        }
+
+        // The five upper holes and five lower holes in each numbered column form separate strips.
+        val boardGroups = allIds.mapNotNull { id -> breadboardNode(id)?.let { it to id } }
+            .groupBy({ it.first }, { it.second })
+        boardGroups.values.forEach { holes ->
+            if (holes.size > 1) {
+                val first = holes.first()
+                holes.drop(1).forEach { join(first, it) }
+            }
+        }
+        // Jumper wires make the two endpoints electrically continuous.
+        wires.forEach { join(it.from, it.to) }
+        return allIds.associateWith { root(it) }
+    }
+
+    private fun isConnected(roots: Map<String, String>, a: String, b: String): Boolean =
+        (roots[a] ?: a) == (roots[b] ?: b)
+
+    private fun validateCircuit(): CircuitValidation {
+        val roots = buildConnectivity()
+        val missing = requiredNets.filter { (_, members) ->
+            members.drop(1).any { !isConnected(roots, members.first(), it) }
+        }.map { it.first }
+
+        val shorts = mutableListOf<String>()
+        for (i in requiredNets.indices) {
+            for (j in i + 1 until requiredNets.size) {
+                val rootsA = requiredNets[i].second.map { roots[it] ?: it }.toSet()
+                val rootsB = requiredNets[j].second.map { roots[it] ?: it }.toSet()
+                if (rootsA.intersect(rootsB).isNotEmpty()) {
+                    shorts.add("${requiredNets[i].first} terhubung singkat dengan ${requiredNets[j].first}")
+                }
+            }
+        }
+
+        val resistorIssues = mutableListOf<String>()
+        val r1 = resistorPlacements.firstOrNull { it.id == "R1" && it.value == "1kΩ" }
+        val r2 = resistorPlacements.firstOrNull { it.id == "R2" && it.value == "2kΩ" }
+        if (r1 == null) resistorIssues.add("Resistor R1 1kΩ belum dipasang.")
+        if (r2 == null) resistorIssues.add("Resistor R2 2kΩ belum dipasang.")
+        if (resistorPlacements.count { it.id == "R1" } > 1) resistorIssues.add("R1 terpasang lebih dari satu kali.")
+        if (resistorPlacements.count { it.id == "R2" } > 1) resistorIssues.add("R2 terpasang lebih dari satu kali.")
+
+        if (r1 != null && r2 != null) {
+            val a1 = breadboardNode(r1.firstHole)
+            val b1 = breadboardNode(r1.secondHole)
+            val a2 = breadboardNode(r2.firstHole)
+            val b2 = breadboardNode(r2.secondHole)
+            if (a1 == b1) resistorIssues.add("Kedua kaki R1 berada pada strip yang sama; resistor tersingkat.")
+            if (a2 == b2) resistorIssues.add("Kedua kaki R2 berada pada strip yang sama; resistor tersingkat.")
+
+            val echo = "sonar-echo"
+            val midpoint = "esp-GPIO34"
+            val ground = "esp-GND2"
+            val options = listOf(
+                listOf(r1.firstHole, r1.secondHole, r2.firstHole, r2.secondHole),
+                listOf(r1.firstHole, r1.secondHole, r2.secondHole, r2.firstHole),
+                listOf(r1.secondHole, r1.firstHole, r2.firstHole, r2.secondHole),
+                listOf(r1.secondHole, r1.firstHole, r2.secondHole, r2.firstHole)
+            )
+            val dividerCorrect = options.any { option ->
+                isConnected(roots, echo, option[0]) &&
+                    isConnected(roots, option[1], midpoint) &&
+                    isConnected(roots, option[1], option[2]) &&
+                    isConnected(roots, option[3], ground)
+            }
+            if (!dividerCorrect && a1 != b1 && a2 != b2) {
+                resistorIssues.add("Susunan R1/R2 belum membentuk pembagi ECHO: ECHO → R1 → GPIO34/titik tengah → R2 → GND.")
+            }
+        }
+        return CircuitValidation(missing, shorts, resistorIssues)
+    }
+
+    private fun wireCheckedColor(wire: Wire): Int? {
+        val roots = buildConnectivity()
+        val wireRootA = roots[wire.from] ?: wire.from
+        val wireRootB = roots[wire.to] ?: wire.to
+        val touchedNets = requiredNets.indices.filter { index ->
+            requiredNets[index].second.any { member ->
+                val root = roots[member] ?: member
+                root == wireRootA || root == wireRootB
+            }
+        }
+        return when {
+            touchedNets.size > 1 -> red
+            touchedNets.size == 1 -> green
+            else -> null
         }
     }
 
@@ -475,8 +773,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             val b = pinRects[wire.to] ?: terminalRects[wire.to]
             if (a != null && b != null) {
                 val (ax, ay) = point(a); val (bx, by) = point(b)
-                val correct = expected.any { same(wire, it) }
-                val color = if (checked) { if (correct) green else red } else wireColor(wire)
+                val checkedColor = if (checked) wireCheckedColor(wire) else null
+                val color = checkedColor ?: wireColor(wire)
                 val path = Path().apply {
                     moveTo(ax, ay)
                     val mid = (ay + by) / 2f
@@ -500,7 +798,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             val row = rect(16f, y + 11f + i * 31f, screenW - 16f, y + 38f + i * 31f)
             wireRects.add(Pair(row, i))
             rr(c, row, 7f, panel, border)
-            fill(wireColor(wire)); c.drawCircle(27f, row.centerY(), 3f, p)
+            fill(if (checked) wireCheckedColor(wire) ?: wireColor(wire) else wireColor(wire))
+            c.drawCircle(27f, row.centerY(), 3f, p)
             txt(c, "${pretty(wire.from)}  ↔  ${pretty(wire.to)}", 37f, row.centerY() + 3.5f, 9f, text)
             txt(c, "×", screenW - 31f, row.centerY() + 4f, 16f, red, true)
         }
@@ -512,8 +811,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         id == "oled-sda" -> "OLED SDA"; id == "oled-scl" -> "OLED SCL"
         id == "sonar-vcc" -> "SONAR VCC"; id == "sonar-gnd" -> "SONAR GND"
         id == "sonar-trig" -> "TRIG"; id == "sonar-echo" -> "ECHO 5V"
-        id == "divider-r1-in" -> "DIVIDER 1K IN"; id == "divider-r1-out" -> "DIVIDER 1K OUT"
-        id == "divider-r2-in" -> "DIVIDER 2K IN"; id == "divider-r2-out" -> "DIVIDER 2K GND"
+        id.startsWith("bb-hole-") -> "BREADBOARD ${id.removePrefix("bb-hole-").replace("-", "")}"
+        id.startsWith("bb-rail-") -> "RAIL ${id.removePrefix("bb-rail-").replace("-", " ").uppercase()}"
         id == "servo-vcc" -> "SERVO 5V"; id == "servo-gnd" -> "SERVO GND"
         id == "servo-sig" -> "SERVO SIG"; id == "buzz-vcc" -> "BUZZER VCC"
         id == "buzz-gnd" -> "BUZZER GND"; id == "buzz-sig" -> "BUZZER IN"
@@ -523,9 +822,9 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private fun wireColor(w: Wire): Int {
         val both = "${w.from} ${w.to}".lowercase()
         return when {
-            both.contains("gnd") || both.contains("minus") -> Color.rgb(129, 145, 164)
-            both.contains("vcc") || both.contains("3v3") || both.contains("vin5v") || both.contains("plus") -> Color.rgb(235, 91, 91)
-            both.contains("echo") || both.contains("1k") || both.contains("2k") -> Color.rgb(239, 154, 76)
+            both.contains("gnd") || both.contains("minus") -> Color.rgb(65, 121, 170)
+            both.contains("vcc") || both.contains("3v3") || both.contains("vin5v") || both.contains("plus") -> Color.rgb(205, 67, 65)
+            both.contains("echo") -> Color.rgb(239, 154, 76)
             both.contains("servo") || both.contains("gpio18") -> Color.rgb(184, 131, 231)
             else -> Color.rgb(54, 183, 230)
         }
@@ -540,18 +839,39 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             when {
                 x < w * .50f -> if (activeTab == 0) checkCircuit() else runDemo()
                 x < w * .73f -> {
-                    if (activeTab == 0) selected = null
-                    else {
+                    if (activeTab == 0) {
+                        when {
+                            placingResistorValue != null -> {
+                                placingResistorValue = null
+                                resistorFirstHole = null
+                                statusMessage = "Pemasangan resistor dibatalkan."
+                            }
+                            wires.isNotEmpty() -> {
+                                wires.removeAt(wires.lastIndex)
+                                checked = false
+                                statusMessage = "Kabel terakhir dibatalkan."
+                            }
+                            resistorPlacements.isNotEmpty() -> {
+                                resistorPlacements.removeAt(resistorPlacements.lastIndex)
+                                checked = false
+                                statusMessage = "Resistor terakhir dilepas."
+                            }
+                            else -> selected = null
+                        }
+                    } else {
                         servoAngle = if (servoAngle == 0) 90 else 0
                         simulationRunning = false
                         simulationLog = "Uji manual servo: $servoAngle derajat."
                         statusMessage = simulationLog
                     }
                     invalidate()
+                    invalidate()
                 }
                 else -> {
                     if (activeTab == 0) {
-                        wires.clear(); selected = null; checked = false; passed = false; statusMessage = "Semua kabel sudah dihapus."
+                        wires.clear(); resistorPlacements.clear(); selected = null
+                        placingResistorValue = null; resistorFirstHole = null
+                        checked = false; passed = false; statusMessage = "Kabel dan resistor breadboard direset."
                     } else {
                         distanceCm = 45; servoAngle = 0; buzzerActive = false; simulationRunning = false; simulationError = false
                         oledLine1 = "NOVAL SIAP"; oledLine2 = "Jarak: 45 cm"
@@ -579,8 +899,44 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 "buzzer-toggle" -> { buzzerActive = !buzzerActive; simulationRunning = false; simulationLog = if (buzzerActive) "Buzzer virtual diaktifkan." else "Buzzer virtual dimatikan."; statusMessage = simulationLog; invalidate(); return }
             }
         }
+        breadboardButtonRects.entries.firstOrNull { hit(it.value, x, contentY) }?.let { entry ->
+            placingResistorValue = if (entry.key == "place-r1") "1kΩ" else "2kΩ"
+            resistorFirstHole = null
+            selected = null
+            checked = false
+            statusMessage = "Pilih dua lubang pada kelompok yang berbeda untuk memasang resistor $placingResistorValue."
+            invalidate()
+            return
+        }
         wireRects.firstOrNull { hit(it.first, x, contentY) }?.let {
-            wires.removeAt(it.second); selected = null; checked = false; statusMessage = "Kabel dihapus."; invalidate(); return
+            wires.removeAt(it.second); selected = null; checked = false; passed = false
+            statusMessage = "Kabel dihapus."; invalidate(); return
+        }
+        val tappedBreadboardHole = breadboardHoleRects.entries.firstOrNull { hit(it.value, x, contentY) }?.key
+        if (placingResistorValue != null && tappedBreadboardHole != null) {
+            val first = resistorFirstHole
+            if (first == null) {
+                resistorFirstHole = tappedBreadboardHole
+                statusMessage = "Kaki pertama resistor di ${pretty(tappedBreadboardHole)}. Pilih lubang kedua."
+            } else {
+                val firstNode = breadboardNode(first)
+                val secondNode = breadboardNode(tappedBreadboardHole)
+                if (first == tappedBreadboardHole || firstNode == secondNode) {
+                    statusMessage = "Tidak valid: kedua kaki resistor tidak boleh berada pada strip yang sama."
+                    resistorFirstHole = null
+                } else {
+                    val id = if (placingResistorValue == "1kΩ") "R1" else "R2"
+                    resistorPlacements.removeAll { it.id == id }
+                    resistorPlacements.add(ResistorPlacement(id, placingResistorValue!!, first, tappedBreadboardHole))
+                    statusMessage = "$id ${placingResistorValue} dipasang pada breadboard."
+                    placingResistorValue = null
+                    resistorFirstHole = null
+                }
+            }
+            checked = false
+            passed = false
+            invalidate()
+            return
         }
         val tapped = (pinRects.entries + terminalRects.entries).firstOrNull { hit(it.value, x, contentY) }?.key
         if (tapped != null) {
@@ -597,6 +953,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 selected = null
                 checked = false
                 statusMessage = if (exists) "Kabel tersebut sudah ada." else "Kabel berhasil dipasang."
+                passed = false
             }
             invalidate()
         }
@@ -604,20 +961,19 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
     private fun checkCircuit() {
         selected = null
-        val missing = expected.filter { need -> wires.none { same(it, need) } }
-        val extra = wires.filter { wire -> expected.none { same(wire, it) } }
+        placingResistorValue = null
+        resistorFirstHole = null
+        val validation = validateCircuit()
         checked = true
-        passed = missing.isEmpty() && extra.isEmpty()
+        passed = validation.passed
         statusMessage = when {
-            passed -> "${expected.size} koneksi sesuai rancangan latihan. Status hijau."
-            missing.isNotEmpty() && extra.isEmpty() -> "${missing.size} koneksi belum benar. Periksa daftar kabel."
-            else -> "${missing.size} koneksi kurang, ${extra.size} kabel tidak sesuai."
+            validation.passed -> "Semua jaringan listrik dan posisi R1/R2 sesuai. Breadboard OK."
+            validation.shortedNets.isNotEmpty() -> "Ada potensi hubung singkat: ${validation.shortedNets.first()}."
+            validation.resistorIssues.isNotEmpty() -> validation.resistorIssues.first()
+            else -> "Jaringan belum lengkap: ${validation.missingNets.joinToString(", ")}."
         }
         invalidate()
     }
-
-    private fun same(a: Wire, b: Wire) =
-        (a.from == b.from && a.to == b.to) || (a.from == b.to && a.to == b.from)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val x = event.x / density
