@@ -21,9 +21,20 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 
 ## v2.2.0 — Solver transien RC dan kapasitor nyata pada breadboard
 
+### Contoh latihan RC C1 100 µF
+
+1. Pilih **Kapasitor C1 • 100µF** dari baki komponen, lalu letakkan pada dua kolom breadboard yang berbeda.
+2. Pilih resistor **R3 1kΩ**, letakkan pada lubang/strip yang terpisah; hubungkan GPIO/rail **3V3 → R3 → C1 (+)** dengan jumper.
+3. Hubungkan **C1 (-) → GND ESP32**. Pastikan kaki + dan - kapasitor berada pada node yang berbeda.
+4. Buka **KODE → LIVE GPIO / CIRCUIT MONITOR**. Tegangan C1 akan naik secara bertahap; arus mulai besar lalu menurun menuju nol, sedangkan energi tersimpan meningkat.
+5. Untuk melihat pelepasan muatan, lepas koneksi sumber melalui jumper dan sambungkan C1 (+) ke GND melalui resistor. Muatan C1 dipertahankan saat topologi diubah, lalu turun melalui jalur resistor yang tersisa.
+
+Ini adalah contoh jaringan RC sederhana. Pastikan rangkaian nyata memiliki resistor pembatas/pelepasan yang sesuai sebelum menguji kapasitor fisik.
+
+
 - Menambahkan komponen C1: kapasitor elektrolit polar 100 µF dengan terminal positif/negatif yang dapat dipasang di breadboard dan dihubungkan memakai jumper.
 - Jaringan RC dihitung dari topologi kabel dan strip breadboard yang sama dengan circuit checker, bukan dari perkiraan berdasarkan posisi gambar saja. R1–R4 yang benar-benar ditempatkan menjadi cabang resistif; sumber 3.3 V, 5 V, GND, suplai eksternal yang memiliki common-ground, dan ECHO sensor diperlakukan sebagai node sumber sesuai model yang terdokumentasi.
-- Solver menyelesaikan node-node yang saling terhubung bersama-sama menggunakan **Backward Euler** (companion conductance (C/\Delta t)). Setiap frame, kapasitor memperbarui tegangan diferensial, arus sesaat (I=C\,\Delta V/\Delta t), dan energi tersimpan (E=\frac12CV^2).
+- Solver menyelesaikan node-node yang saling terhubung bersama-sama menggunakan **Backward Euler** (companion conductance \\(C/\\Delta t\\)). Setiap frame, kapasitor memperbarui tegangan diferensial, arus sesaat \\(I=C\\,\\Delta V/\\Delta t\\), dan energi tersimpan \\(E=\\frac12CV^2\\).
 - Muatan kapasitor dipertahankan ketika kabel diubah atau sumber dilepas. C1 juga menyimpan tegangan terakhir ke penyimpanan aplikasi agar sesi yang dibuka ulang tidak selalu memulai dari nol. Reset semua menghapus kondisi awal tersimpan.
 - Live Monitor menunjukkan status OPEN/FLOATING/CHARGING/DISCHARGING/HOLDING/REVERSED/OVER_VOLTAGE/POWER_FAULT, tegangan, arus, dan energi C1. Rating maksimum model C1 adalah 6.3 V; polaritas terbalik diberi peringatan.
 - Ditambahkan tes untuk pengisian RC, pengosongan, retensi muatan, dua kapasitor dalam satu jaringan, node floating, kapasitor bypass, nilai tidak valid, dan batas langkah waktu.
