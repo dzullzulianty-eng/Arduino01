@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.Base64
@@ -32,6 +33,7 @@ internal class NovalLcdDisplay(
     private var textScale = 1
     private var foreground = 1
     private var background: Int? = null
+    private var inverted = false
 
     init { clear() }
 
@@ -126,8 +128,45 @@ internal class NovalLcdDisplay(
         paint.style = Paint.Style.FILL
     }
 
+    fun fillScreen(color: Int) {
+        canvas.drawColor(if (color == 0) Color.BLACK else Color.WHITE)
+        cursorX = 0
+        cursorY = 0
+    }
+
+    fun drawRoundRect(x: Int, y: Int, w: Int, h: Int, radius: Int, color: Int, filled: Boolean) {
+        if (w <= 0 || h <= 0) return
+        paint.style = if (filled) Paint.Style.FILL else Paint.Style.STROKE
+        paint.strokeWidth = 1f
+        paint.color = if (color == 0) Color.BLACK else Color.WHITE
+        val rect = RectF(x.toFloat(), y.toFloat(), (x + w - 1).toFloat(), (y + h - 1).toFloat())
+        val r = radius.coerceAtLeast(0).toFloat().coerceAtMost(min(w, h) / 2f)
+        canvas.drawRoundRect(rect, r, r, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    fun drawTriangle(x0: Int, y0: Int, x1: Int, y1: Int, x2: Int, y2: Int,
+                     color: Int, filled: Boolean) {
+        val path = Path().apply {
+            moveTo(x0.toFloat(), y0.toFloat())
+            lineTo(x1.toFloat(), y1.toFloat())
+            lineTo(x2.toFloat(), y2.toFloat())
+            close()
+        }
+        paint.style = if (filled) Paint.Style.FILL else Paint.Style.STROKE
+        paint.strokeWidth = 1f
+        paint.color = if (color == 0) Color.BLACK else Color.WHITE
+        canvas.drawPath(path, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    fun invertDisplay(inverted: Boolean) {
+        this.inverted = inverted
+    }
+
     /** Adafruit_GFX drawBitmap(): MSB-first rows, zero bits transparent. */
-    fun drawBitmap(x: Int, y: Int, bytes: IntArray, bitmapWidth: Int, bitmapHeight: Int, color: Int) {
+    fun drawBitmap(x: Int, y: Int, bytes: IntArray, bitmapWidth: Int, bitmapHeight: Int,
+                   color: Int, background: Int? = null) {
         if (bitmapWidth <= 0 || bitmapHeight <= 0 || bitmapWidth > width || bitmapHeight > height) {
             throw SketchRuntimeException("drawBitmap() hanya mendukung bitmap sampai " + width + "x" + height + ".")
         }
@@ -139,7 +178,27 @@ internal class NovalLcdDisplay(
         for (row in 0 until bitmapHeight) {
             for (column in 0 until bitmapWidth) {
                 val value = bytes[row * bytesPerRow + column / 8]
-                if ((value and (0x80 shr (column and 7))) != 0) drawPixel(x + column, y + row, color)
+                val bitSet = (value and (0x80 shr (column and 7))) != 0
+                if (bitSet) drawPixel(x + column, y + row, color)
+                else if (background != null) drawPixel(x + column, y + row, background)
+            }
+        }
+    }
+
+    /** XBM format stores the leftmost pixel in the least-significant bit. */
+    fun drawXBitmap(x: Int, y: Int, bytes: IntArray, bitmapWidth: Int, bitmapHeight: Int, color: Int) {
+        if (bitmapWidth <= 0 || bitmapHeight <= 0 || bitmapWidth > width || bitmapHeight > height) {
+            throw SketchRuntimeException("drawXBitmap() hanya mendukung bitmap hingga " + width + "x" + height + ".")
+        }
+        val bytesPerRow = (bitmapWidth + 7) / 8
+        if (bytes.size < bytesPerRow * bitmapHeight) {
+            throw SketchRuntimeException("Data XBM kurang: butuh " + (bytesPerRow * bitmapHeight) +
+                " byte, tersedia " + bytes.size + ".")
+        }
+        for (row in 0 until bitmapHeight) {
+            for (column in 0 until bitmapWidth) {
+                val value = bytes[row * bytesPerRow + column / 8]
+                if ((value and (1 shl (column and 7))) != 0) drawPixel(x + column, y + row, color)
             }
         }
     }
@@ -150,7 +209,9 @@ internal class NovalLcdDisplay(
         val packed = ByteArray(width * height / 8)
         for (y in 0 until height) {
             for (x in 0 until width) {
-                if (Color.red(colors[y * width + x]) > 100) {
+                val sourceOn = Color.red(colors[y * width + x]) > 100
+                val pixelOn = if (inverted) !sourceOn else sourceOn
+                if (pixelOn) {
                     val index = (y shr 3) * width + x
                     packed[index] = (packed[index].toInt() or (1 shl (y and 7))).toByte()
                 }

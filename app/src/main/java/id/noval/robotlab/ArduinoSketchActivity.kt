@@ -118,11 +118,12 @@ class ArduinoSketchActivity : Activity() {
             status.text = "Contoh GPIO dimuat ke KODE 1."
         }, lp())
         actionRow.addView(makeButton("CONTOH LCD") {
-            prefs.edit().putString("sketch_source", LCD_SAMPLE_MAIN)
-                .putString("sketch_source_2", LCD_SAMPLE_BITMAP).apply()
-            activeTab = 1
-            editor.setText(LCD_SAMPLE_MAIN)
-            status.text = "Demo LCD dimuat: KODE 1 berisi program, KODE 2 berisi bitmap gambar."
+            loadExample(LCD_SAMPLE_MAIN, LCD_SAMPLE_BITMAP,
+                "Demo LCD dimuat: KODE 1 berisi program dan KODE 2 berisi bitmap.")
+        }, lp())
+        actionRow.addView(makeButton("CONTOH ANIMASI") {
+            loadExample(LCD_ANIMATION_MAIN, LCD_SAMPLE_BITMAP,
+                "Demo animasi dimuat. Posisi bitmap bergerak berdasarkan millis().")
         }, lp())
         actionRow.addView(makeButton("BUILD") {
             saveSource()
@@ -165,7 +166,7 @@ class ArduinoSketchActivity : Activity() {
                 .setTitle("NOVAL Virtual Arduino API")
                 .setMessage(
                     "Struktur sketch: KODE 1 + KODE 2 digabung menjadi satu sketch; gunakan satu setup() dan satu loop(). KODE 2 bisa berisi fungsi tambahan atau array gambar.\n\n" +
-                    "LCD OLED 128x64: Adafruit_SSD1306 display.begin(), clearDisplay(), setTextSize(), setTextColor(), setCursor(), print()/println(), drawPixel(), drawLine(), drawRect()/fillRect(), drawCircle()/fillCircle(), drawBitmap() dari array byte PROGMEM, lalu display.display().\n\n" +
+                    "LCD OLED 128x64: Adafruit_SSD1306 display.begin(), clearDisplay(), fillScreen(), setTextSize(), setTextColor(), setCursor(), print()/println(), drawPixel(), drawLine(), drawRect()/fillRect(), drawRoundRect()/fillRoundRect(), drawCircle()/fillCircle(), drawTriangle()/fillTriangle(), drawBitmap() (transparan atau latar), drawXBitmap(), invertDisplay(), lalu display.display(). millis() dapat dipakai untuk animasi.\n\n" +
                     "GPIO: pinMode(INPUT/INPUT_PULLUP/INPUT_PULLDOWN/OUTPUT), digitalWrite(), digitalRead().\n" +
                     "ADC/PWM: analogRead(), analogWrite(), ledcWrite(). ADC virtual dibaca dari nilai input pin; default 0. PWM 8-bit.\n" +
                     "Waktu/sensor: delay(), delayMicroseconds(), millis(), micros(), pulseIn(). HC-SR04 GPIO26 TRIG / GPIO34 ECHO memakai pulsa TRIG minimal 10 µs.\n" +
@@ -245,6 +246,14 @@ class ArduinoSketchActivity : Activity() {
             setBackgroundColor(Color.rgb(34, 75, 99))
             setOnClickListener { action() }
         }
+
+    private fun loadExample(main: String, data: String, message: String) {
+        SketchRuntimeSession.stop()
+        prefs.edit().putString("sketch_source", main).putString("sketch_source_2", data).apply()
+        activeTab = 1
+        editor.setText(main)
+        status.text = message
+    }
 
     private fun sourceKey(tab: Int) = if (tab == 2) "sketch_source_2" else "sketch_source"
 
@@ -349,6 +358,34 @@ void setup() {
 
 void loop() {
   delay(250);
+}"""
+        private const val LCD_ANIMATION_MAIN = """#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) return;
+}
+
+void loop() {
+  int x = (millis() / 35) % 112;
+  display.clearDisplay();
+  display.drawRoundRect(0, 0, 128, 64, 6, SSD1306_WHITE);
+  display.drawLine(4, 12, 123, 12, SSD1306_WHITE);
+  display.fillTriangle(64, 17, 59, 8, 69, 8, SSD1306_WHITE);
+  display.drawBitmap(x, 27, novalLogo, 16, 16, SSD1306_WHITE, SSD1306_BLACK);
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(27, 48);
+  display.print("MILLIS ANIMATION");
+  display.display();
+  delay(35);
 }"""
         private const val LCD_SAMPLE_BITMAP = """// KODE 2: gambar bitmap 16x16, format Adafruit_GFX MSB-first.
 const unsigned char novalLogo[] PROGMEM = {

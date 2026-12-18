@@ -186,7 +186,7 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 19' in gradle and 'versionName = "1.3.0"' in gradle,
+    require('versionCode = 20' in gradle and 'versionName = "1.4.0"' in gradle,
             "Android project version should be 1.2.2")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
@@ -287,6 +287,11 @@ def audit_android_and_docs() -> None:
     require("extractBitmaps" in sketch_engine and '"drawBitmap" ->' in sketch_engine
             and "lcdDrawBitmap" in sketch_engine,
             "Native OLED bitmap extraction/drawing is missing")
+    for api in ("lcdDrawRoundRect", "lcdDrawTriangle", "lcdDrawXBitmap",
+                "lcdInvertDisplay", "lcdFillScreen", "LCD_ANIMATION_MAIN",
+                "CONTOH ANIMASI", "millis() / 35"):
+        require(api in sketch_engine or api in sketch_ui,
+                f"Expanded OLED graphics/animation API missing: {api}")
     require("NovalLcdDisplay" in sketch_engine and "lcdFrame" in sketch_engine,
             "Native sketch runner must publish the LCD framebuffer")
     require("KODE 2" in sketch_ui and "combinedSource()" in sketch_ui,
@@ -309,7 +314,7 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.3.0" in readme,
+    require("Current development stage: 1.4.0" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")

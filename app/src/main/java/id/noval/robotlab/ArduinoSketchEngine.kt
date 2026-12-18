@@ -41,7 +41,12 @@ interface SketchHardwareIo {
     fun lcdDrawLine(x0: Int, y0: Int, x1: Int, y1: Int, color: Int)
     fun lcdDrawRect(x: Int, y: Int, width: Int, height: Int, color: Int, filled: Boolean)
     fun lcdDrawCircle(x: Int, y: Int, radius: Int, color: Int, filled: Boolean)
-    fun lcdDrawBitmap(x: Int, y: Int, bytes: IntArray, width: Int, height: Int, color: Int)
+    fun lcdDrawBitmap(x: Int, y: Int, bytes: IntArray, width: Int, height: Int, color: Int, background: Int?)
+    fun lcdDrawXBitmap(x: Int, y: Int, bytes: IntArray, width: Int, height: Int, color: Int)
+    fun lcdFillScreen(color: Int)
+    fun lcdDrawRoundRect(x: Int, y: Int, width: Int, height: Int, radius: Int, color: Int, filled: Boolean)
+    fun lcdDrawTriangle(x0: Int, y0: Int, x1: Int, y1: Int, x2: Int, y2: Int, color: Int, filled: Boolean)
+    fun lcdInvertDisplay(inverted: Boolean)
     fun lcdFlush()
 }
 
@@ -726,6 +731,8 @@ private class SketchVirtualMachine(
                             if (io.lcdBegin(width, height, address)) 1.0 else 0.0
                         }
                         "clearDisplay" -> { io.lcdClear(); 0.0 }
+                        "fillScreen" -> { io.lcdFillScreen(number(a).toInt()); 0.0 }
+                        "invertDisplay" -> { io.lcdInvertDisplay(truth(a)); 0.0 }
                         "setTextSize" -> { io.lcdSetTextSize(number(a).toInt()); 0.0 }
                         "setTextColor" -> {
                             io.lcdSetTextColor(number(a).toInt(), args.getOrNull(1)?.let { number(it).toInt() })
@@ -740,6 +747,14 @@ private class SketchVirtualMachine(
                         "drawRect", "fillRect" -> { io.lcdDrawRect(pin, number(b).toInt(),
                             number(args.getOrNull(2)).toInt(), number(args.getOrNull(3)).toInt(),
                             number(args.getOrNull(4)).toInt(), method == "fillRect"); 0.0 }
+                        "drawRoundRect", "fillRoundRect" -> { io.lcdDrawRoundRect(pin, number(b).toInt(),
+                            number(args.getOrNull(2)).toInt(), number(args.getOrNull(3)).toInt(),
+                            number(args.getOrNull(4)).toInt(), number(args.getOrNull(5)).toInt(),
+                            method == "fillRoundRect"); 0.0 }
+                        "drawTriangle", "fillTriangle" -> { io.lcdDrawTriangle(pin, number(b).toInt(),
+                            number(args.getOrNull(2)).toInt(), number(args.getOrNull(3)).toInt(),
+                            number(args.getOrNull(4)).toInt(), number(args.getOrNull(5)).toInt(),
+                            number(args.getOrNull(6)).toInt(), method == "fillTriangle"); 0.0 }
                         "drawCircle", "fillCircle" -> { io.lcdDrawCircle(pin, number(b).toInt(),
                             number(args.getOrNull(2)).toInt(), number(args.getOrNull(3)).toInt(),
                             method == "fillCircle"); 0.0 }
@@ -747,12 +762,20 @@ private class SketchVirtualMachine(
                             number(args.getOrNull(2)).toInt(), 1, number(args.getOrNull(3)).toInt(), true); 0.0 }
                         "drawFastVLine" -> { io.lcdDrawRect(pin, number(b).toInt(),
                             1, number(args.getOrNull(2)).toInt(), number(args.getOrNull(3)).toInt(), true); 0.0 }
-                        "drawBitmap" -> {
+                        "drawBitmap", "drawXBitmap" -> {
                             val bitmap = args.getOrNull(2) as? SketchBitmap
-                                ?: throw SketchRuntimeException("drawBitmap() memerlukan array byte PROGMEM yang dikenali.")
-                            io.lcdDrawBitmap(pin, number(b).toInt(), bitmap.bytes,
-                                number(args.getOrNull(3)).toInt(), number(args.getOrNull(4)).toInt(),
-                                number(args.getOrNull(5) ?: 1.0).toInt())
+                                ?: throw SketchRuntimeException("$method() memerlukan array byte PROGMEM yang dikenali.")
+                            val bitmapWidth = number(args.getOrNull(3)).toInt()
+                            val bitmapHeight = number(args.getOrNull(4)).toInt()
+                            val color = number(args.getOrNull(5) ?: 1.0).toInt()
+                            if (method == "drawBitmap") {
+                                io.lcdDrawBitmap(pin, number(b).toInt(), bitmap.bytes,
+                                    bitmapWidth, bitmapHeight, color,
+                                    args.getOrNull(6)?.let { number(it).toInt() })
+                            } else {
+                                io.lcdDrawXBitmap(pin, number(b).toInt(), bitmap.bytes,
+                                    bitmapWidth, bitmapHeight, color)
+                            }
                             0.0
                         }
                         "display" -> { io.lcdFlush(); 0.0 }
@@ -1163,9 +1186,23 @@ object SketchRuntimeSession {
         override fun lcdDrawCircle(x: Int, y: Int, radius: Int, color: Int, filled: Boolean) {
             lcdDisplay.drawCircle(x, y, radius, color, filled)
         }
-        override fun lcdDrawBitmap(x: Int, y: Int, bytes: IntArray, width: Int, height: Int, color: Int) {
-            lcdDisplay.drawBitmap(x, y, bytes, width, height, color)
+        override fun lcdDrawBitmap(x: Int, y: Int, bytes: IntArray, width: Int, height: Int,
+                                    color: Int, background: Int?) {
+            lcdDisplay.drawBitmap(x, y, bytes, width, height, color, background)
         }
+        override fun lcdDrawXBitmap(x: Int, y: Int, bytes: IntArray, width: Int, height: Int, color: Int) {
+            lcdDisplay.drawXBitmap(x, y, bytes, width, height, color)
+        }
+        override fun lcdFillScreen(color: Int) { lcdDisplay.fillScreen(color) }
+        override fun lcdDrawRoundRect(x: Int, y: Int, width: Int, height: Int, radius: Int,
+                                      color: Int, filled: Boolean) {
+            lcdDisplay.drawRoundRect(x, y, width, height, radius, color, filled)
+        }
+        override fun lcdDrawTriangle(x0: Int, y0: Int, x1: Int, y1: Int, x2: Int, y2: Int,
+                                     color: Int, filled: Boolean) {
+            lcdDisplay.drawTriangle(x0, y0, x1, y1, x2, y2, color, filled)
+        }
+        override fun lcdInvertDisplay(inverted: Boolean) { lcdDisplay.invertDisplay(inverted) }
         override fun lcdFlush() {
             if (lcdBegun) {
                 lcdHasFrame = true

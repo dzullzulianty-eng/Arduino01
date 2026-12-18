@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.3.0
+## Current development stage: 1.4.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -20,6 +20,12 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
 
 ## NOVAL SKETCH IDE — coding dan virtual run
+
+### Grafis SSD1306 dan animasi millis() (versi 1.4.0)
+
+API OLED native ditambah dengan `fillScreen()`, `drawRoundRect()/fillRoundRect()`, `drawTriangle()/fillTriangle()`, `drawXBitmap()`, `invertDisplay()`, serta `drawBitmap()` dengan warna latar opsional. Bitmap standar Adafruit_GFX menggunakan bit paling signifikan lebih dulu; XBM menggunakan bit paling rendah lebih dulu. Operasi `display.display()` mengirim satu frame ke preview LCD dan model OLED 3D. Contoh **CONTOH ANIMASI** menggeser bitmap menurut `millis()`, menggambar bingkai dan segitiga, lalu memperbarui layar setiap putaran.
+
+Perlu diingat, NOVAL memodelkan kumpulan perintah grafis yang disebutkan ini; ini bukan eksekusi penuh semua library Adafruit atau emulasi siklus MCU. Library, font, dan API yang tidak tercantum belum tentu bisa dijalankan.
 
 ### LCD OLED grafis dan dua tab kode (versi 1.3.0)
 
