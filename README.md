@@ -23,7 +23,7 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 
 - Output 3D kini disinkronkan terhadap perubahan wiring/komponen, bukan hanya perubahan sketch. Menyambung atau melepas kabel akan dievaluasi ulang pada frame berikutnya.
 - Pemeriksa rangkaian mendeteksi ketika net ESP32 3V3 disatukan langsung dengan VIN/5V atau suplai eksternal 5V. Dalam kondisi tersebut beban virtual dinonaktifkan dan status POWER FAULT ditampilkan.
-- Diagnostik menghitung pembagi ECHO HC-SR04 nominal: sumber 5.0 V, R1 1 kΩ, R2 1.5 kΩ menghasilkan sekitar 3.00 V pada GPIO34, arus 2.00 mA, dan disipasi R1/R2 sekitar 4/6 mW. Ini adalah kalkulasi ideal berdasarkan nilai model, bukan pengukuran sensor nyata.
+- Diagnostik menghitung pembagi ECHO HC-SR04 nominal: sumber 5.0 V, R1 1 kΩ, R2 1.5 kΩ ketika ECHO HIGH menghasilkan sekitar 3.00 V pada GPIO34, arus 2.00 mA, dan disipasi R1/R2 sekitar 4/6 mW. Ini adalah kalkulasi ideal berdasarkan nilai model, bukan pengukuran sensor nyata.
 - CI menjalankan unit test JVM untuk rumus pembagi tegangan, masukan tidak valid, dan deteksi pencampuran domain 3.3 V/5 V.
 
 ## v1.5.0 — Monitor GPIO dan koneksi rangkaian secara langsung
