@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.7.0
+## Current development stage: 1.8.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -18,6 +18,15 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v1.8.0 — Visualisasi PWM 8-bit
+
+- `analogWrite()` menggunakan duty 8-bit 0–255 yang ditampilkan sebagai intensitas rata-rata pada LED di meja kerja 3D; nilai 0 mematikan LED, 255 memberi keluaran penuh, dan nilai di antaranya memberi tingkat kecerahan proporsional.
+- Pemetaan intensitas mengikuti jalur rangkaian yang benar: GPIO25 untuk LED langsung atau GPIO27 untuk penggerak NPN. Output tetap diblokir saat terdeteksi power-domain fault atau jalur LED tidak tersambung.
+- Pergantian dari PWM ke `digitalWrite()` atau konfigurasi ulang `pinMode()` menghapus duty PWM sebelumnya, sehingga nilai PWM lama tidak membuat LED tetap menyala.
+- Unit test mencakup batas 8-bit, konversi persentase, pencampuran warna pada duty 0/parsial/255, serta audit sinkronisasi pin.
+
+**Batas PWM v1.8.0:** visual LED memakai intensitas rata-rata dari duty cycle, bukan menampilkan switching edge PWM satu per satu. Frekuensi PWM aktual, jitter, efek transistor/LED nonlinear, arus LED transien, dan interaksi osiloskop belum dimodelkan. Nilai kecerahan bukan hasil pengukuran perangkat fisik.
 
 ## v1.7.0 — Solver jaringan DC resistif
 
