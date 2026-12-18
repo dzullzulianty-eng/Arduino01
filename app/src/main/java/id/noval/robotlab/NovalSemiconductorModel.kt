@@ -20,6 +20,12 @@ internal object NovalSemiconductorModel {
     const val DEFAULT_NPN_BASE_EMITTER_VOLTS = 0.70
     const val DEFAULT_NPN_SATURATION_VOLTS = 0.20
 
+    private const val MAX_MODEL_VOLTAGE_VOLTS = 100.0
+    private const val MIN_MODEL_RESISTANCE_OHMS = 1e-3
+    private const val MAX_MODEL_RESISTANCE_OHMS = 1e12
+    private const val MAX_MODEL_CURRENT_MILLIAMPS = 1_000.0
+    private const val MAX_MODEL_CURRENT_GAIN = 1_000.0
+
     data class LedOperatingPoint(
         val status: String,
         val peakCurrentMilliAmps: Double = 0.0,
@@ -90,17 +96,24 @@ internal object NovalSemiconductorModel {
         maxLedCurrentMilliAmps: Double = DEFAULT_LED_MAX_CONTINUOUS_CURRENT_MA
     ): NpnOperatingPoint {
         val valid = supplyVoltageVolts.isFinite() && supplyVoltageVolts >= 0.0 &&
-            gpioDriveVoltageVolts.isFinite() && gpioDriveVoltageVolts >= 0.0 &&
+            gpioDriveVoltageVolts.isFinite() && gpioDriveVoltageVolts in 0.0..MAX_MODEL_VOLTAGE_VOLTS &&
+            supplyVoltageVolts <= MAX_MODEL_VOLTAGE_VOLTS &&
             dutyFraction.isFinite() && dutyFraction in 0.0..1.0 &&
-            ledSeriesResistanceOhms.isFinite() && ledSeriesResistanceOhms > 0.0 &&
-            baseResistanceOhms.isFinite() && baseResistanceOhms > 0.0 &&
-            ledForwardVoltageVolts.isFinite() && ledForwardVoltageVolts >= 0.0 &&
-            ledDynamicResistanceOhms.isFinite() && ledDynamicResistanceOhms >= 0.0 &&
-            baseEmitterVoltageVolts.isFinite() && baseEmitterVoltageVolts >= 0.0 &&
-            collectorEmitterSaturationVolts.isFinite() && collectorEmitterSaturationVolts >= 0.0 &&
-            currentGain.isFinite() && currentGain > 0.0 &&
-            nominalLedCurrentMilliAmps.isFinite() && nominalLedCurrentMilliAmps > 0.0 &&
-            maxLedCurrentMilliAmps.isFinite() && maxLedCurrentMilliAmps > 0.0
+            ledSeriesResistanceOhms.isFinite() &&
+                ledSeriesResistanceOhms in MIN_MODEL_RESISTANCE_OHMS..MAX_MODEL_RESISTANCE_OHMS &&
+            baseResistanceOhms.isFinite() &&
+                baseResistanceOhms in MIN_MODEL_RESISTANCE_OHMS..MAX_MODEL_RESISTANCE_OHMS &&
+            ledForwardVoltageVolts.isFinite() && ledForwardVoltageVolts in 0.0..MAX_MODEL_VOLTAGE_VOLTS &&
+            ledDynamicResistanceOhms.isFinite() &&
+                ledDynamicResistanceOhms in 0.0..MAX_MODEL_RESISTANCE_OHMS &&
+            baseEmitterVoltageVolts.isFinite() && baseEmitterVoltageVolts in 0.0..MAX_MODEL_VOLTAGE_VOLTS &&
+            collectorEmitterSaturationVolts.isFinite() &&
+                collectorEmitterSaturationVolts in 0.0..MAX_MODEL_VOLTAGE_VOLTS &&
+            currentGain.isFinite() && currentGain in 0.0..MAX_MODEL_CURRENT_GAIN && currentGain > 0.0 &&
+            nominalLedCurrentMilliAmps.isFinite() &&
+                nominalLedCurrentMilliAmps in 0.0..MAX_MODEL_CURRENT_MILLIAMPS && nominalLedCurrentMilliAmps > 0.0 &&
+            maxLedCurrentMilliAmps.isFinite() &&
+                maxLedCurrentMilliAmps in 0.0..MAX_MODEL_CURRENT_MILLIAMPS && maxLedCurrentMilliAmps > 0.0
         if (!valid) return NpnOperatingPoint("INVALID")
         if (dutyFraction <= 0.0) return NpnOperatingPoint("OFF", collectorEmitterVoltageVolts = supplyVoltageVolts)
 
@@ -198,11 +211,15 @@ internal object NovalSemiconductorModel {
         nominalCurrentMilliAmps: Double,
         maxContinuousCurrentMilliAmps: Double
     ): Boolean =
-        sourceVoltageVolts.isFinite() && sourceVoltageVolts >= 0.0 &&
+        sourceVoltageVolts.isFinite() && sourceVoltageVolts in 0.0..MAX_MODEL_VOLTAGE_VOLTS &&
             dutyFraction.isFinite() && dutyFraction in 0.0..1.0 &&
-            seriesResistanceOhms.isFinite() && seriesResistanceOhms > 0.0 &&
-            ledForwardVoltageVolts.isFinite() && ledForwardVoltageVolts >= 0.0 &&
-            ledDynamicResistanceOhms.isFinite() && ledDynamicResistanceOhms >= 0.0 &&
-            nominalCurrentMilliAmps.isFinite() && nominalCurrentMilliAmps > 0.0 &&
-            maxContinuousCurrentMilliAmps.isFinite() && maxContinuousCurrentMilliAmps > 0.0
+            seriesResistanceOhms.isFinite() &&
+                seriesResistanceOhms in MIN_MODEL_RESISTANCE_OHMS..MAX_MODEL_RESISTANCE_OHMS &&
+            ledForwardVoltageVolts.isFinite() && ledForwardVoltageVolts in 0.0..MAX_MODEL_VOLTAGE_VOLTS &&
+            ledDynamicResistanceOhms.isFinite() &&
+                ledDynamicResistanceOhms in 0.0..MAX_MODEL_RESISTANCE_OHMS &&
+            nominalCurrentMilliAmps.isFinite() &&
+                nominalCurrentMilliAmps in 0.0..MAX_MODEL_CURRENT_MILLIAMPS && nominalCurrentMilliAmps > 0.0 &&
+            maxContinuousCurrentMilliAmps.isFinite() &&
+                maxContinuousCurrentMilliAmps in 0.0..MAX_MODEL_CURRENT_MILLIAMPS && maxContinuousCurrentMilliAmps > 0.0
 }
