@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.4.0
+## Current development stage: 1.5.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -18,6 +18,14 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v1.5.0 — Monitor GPIO dan koneksi rangkaian secara langsung
+
+IDE kini menampilkan **LIVE GPIO / CIRCUIT MONITOR** yang diperbarui saat sketch berjalan. Panel memperlihatkan mode dan level pin penting (LED GPIO25, NPN GPIO27, TRIG GPIO26, tombol GPIO33), nilai ADC32, sudut servo GPIO18, keluaran buzzer GPIO23, status pulsa ECHO, serta apakah jalur OLED, HC-SR04, servo, buzzer, tombol, dan LED benar-benar tersambung menurut topologi meja 3D.
+
+Panel ini membaca status runtime dan hasil pemeriksa jaringan kabel yang sama dengan meja kerja 3D. Sinyal HIGH pada GPIO tidak otomatis berarti komponen menyala: status koneksi bebannya tetap ditampilkan terpisah. Ini memudahkan diagnosis seperti kabel putus, modul belum terpasang, atau sketch belum mengatur pin.
+
+Monitor ini adalah indikator keadaan logika virtual, bukan logic analyzer berkecepatan tinggi atau alat ukur listrik. Tegangan analog, arus, noise, toleransi komponen, dan waktu propagasi rangkaian belum dihitung secara SPICE; hasilnya tetap model pembelajaran.
 
 ## NOVAL SKETCH IDE — coding dan virtual run
 
