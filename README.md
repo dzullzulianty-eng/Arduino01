@@ -21,7 +21,7 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 
 ## v1.9.0 — Runtime terpisah dan sensor HC-SR04 berbasis waktu
 
-- Sketch `setup()` dan `loop()` kini dieksekusi pada worker thread tersendiri, bukan Android UI thread. Perintah RUN menjadwalkan setup; status dan log diperbarui ketika worker benar-benar menjalankan sketch. STOP membatalkan generasi runtime yang sedang berjalan agar callback lama tidak memulai loop kembali.
+- Sketch `setup()` dan `loop()` kini dieksekusi pada worker thread tersendiri, bukan Android UI thread. Perintah RUN menjadwalkan setup; indikator editor mengikuti status STARTING/RUNNING/STOPPED/ERROR, dan RUNNING baru muncul setelah `setup()` berhasil. STOP membatalkan generasi runtime yang sedang berjalan agar callback lama tidak memulai loop kembali.
 - `millis()`, `micros()`, `delay()`, `delayMicroseconds()`, pulsa TRIG, dan waktu ECHO menggunakan satu jam monotonik. Delay pada `setup()` juga dihormati sebelum `loop()` pertama. Waktu tunggu dalam satu putaran dijumlahkan pada presisi mikrodetik dan baru dibulatkan sekali saat worker dijadwalkan kembali.
 - HC-SR04 menghitung lebar ECHO dari waktu tempuh pulang-pergi suara dengan pendekatan kecepatan bunyi udara `331.3 + 0.606 × suhu(°C)` m/s. Rentang model nominal 2–400 cm; slider suhu -10 sampai 50 °C mengubah waktu pantulan. `pulseIn()` mengembalikan 0 saat sensor tidak tersambung, trigger tidak valid, target di luar rentang, atau timeout habis.
 - `pinMode(INPUT_PULLUP)` sekarang memulai pin pada HIGH, `INPUT_PULLDOWN` pada LOW, `OUTPUT` pada LOW, dan `INPUT` melepaskan level internal tersimpan. Pengujian regresi ditambahkan untuk mengunci perilaku ini.
