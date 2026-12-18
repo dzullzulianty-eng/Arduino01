@@ -69,36 +69,43 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private val red = Color.rgb(255, 101, 119)
     private val yellow = Color.rgb(235, 185, 83)
 
-    private val leftPins = listOf("3V3", "GND", "GPIO23", "GPIO22", "GPIO21", "GPIO19")
-    private val rightPins = listOf("VIN5V", "GND2", "GPIO18", "GPIO5", "GPIO34", "GPIO35")
+    // 30-pin ESP32 DevKit V1 style layout. GPIO34/35/36/39 are input-only.
+    private val leftPins = listOf("3V3", "EN", "GPIO36", "GPIO39", "GPIO34", "GPIO35", "GPIO32", "GPIO33", "GPIO25", "GPIO26", "GPIO27", "GPIO14", "GPIO12", "GND", "GPIO13")
+    private val rightPins = listOf("VIN5V", "GND2", "GPIO23", "GPIO22", "GPIO1", "GPIO3", "GPIO21", "GND3", "GPIO19", "GPIO18", "GPIO5", "GPIO17", "GPIO16", "GPIO4", "GPIO15")
 
     private val modules = listOf(
-        Module("OLED 0.96 INCI • I²C", "Layar wajah dan status NOVAL", listOf(
+        Module("OLED 0.96 INCI • SSD1306 I²C", "Layar status NOVAL • alamat umum 0x3C", listOf(
             Terminal("oled-vcc", "VCC", "power"), Terminal("oled-gnd", "GND", "ground"),
             Terminal("oled-sda", "SDA", "signal"), Terminal("oled-scl", "SCL", "signal")
-        ), 104f),
-        Module("HC-SR04 • SENSOR JARAK", "Gunakan pembagi tegangan untuk jalur ECHO 5V → 3.3V", listOf(
+        ), 126f),
+        Module("HC-SR04 • SENSOR JARAK", "VCC 5V • ECHO 5V wajib melalui pembagi tegangan", listOf(
             Terminal("sonar-vcc", "VCC 5V", "power"), Terminal("sonar-gnd", "GND", "ground"),
-            Terminal("sonar-trig", "TRIG", "signal"), Terminal("sonar-echo", "ECHO SAFE", "signal")
-        ), 116f),
-        Module("SERVO SG90", "Sinyal GPIO18; catu 5V eksternal dan GND bersama", listOf(
+            Terminal("sonar-trig", "TRIG", "signal"), Terminal("sonar-echo", "ECHO 5V", "signal")
+        ), 132f),
+        Module("PEMBAGI TEGANGAN ECHO", "Resistor 1 kΩ seri dan 2 kΩ ke GND • titik tengah ≈ 3.3V", listOf(
+            Terminal("divider-r1-in", "1K IN", "signal"), Terminal("divider-r1-out", "1K OUT", "signal"),
+            Terminal("divider-r2-in", "2K IN", "signal"), Terminal("divider-r2-out", "2K GND", "ground")
+        ), 132f),
+        Module("SERVO MICRO SG90", "Kabel cokelat GND • merah +5V eksternal • oranye SIGNAL", listOf(
             Terminal("servo-vcc", "VCC 5V", "power"), Terminal("servo-gnd", "GND", "ground"),
             Terminal("servo-sig", "SIGNAL", "signal")
-        ), 104f),
-        Module("BUZZER MODULE • 3 PIN", "Modul buzzer aktif dengan pin VCC, GND, dan IN", listOf(
+        ), 126f),
+        Module("ACTIVE BUZZER MODULE • 3 PIN", "Modul aktif VCC/GND/IN • berbeda dari piezo 2-pin", listOf(
             Terminal("buzz-vcc", "VCC", "power"), Terminal("buzz-gnd", "GND", "ground"),
             Terminal("buzz-sig", "IN", "signal")
-        ), 104f),
-        Module("SUPLAI DC 5V EKSTERNAL", "Catu teratur untuk servo; satukan ground dengan ESP32", listOf(
+        ), 126f),
+        Module("SUPLAI REGULATED DC 5V", "Catu eksternal servo • GND wajib disatukan dengan ESP32", listOf(
             Terminal("ext5-vcc", "+5V", "power"), Terminal("ext5-gnd", "GND", "ground")
-        ), 94f)
+        ), 116f)
     )
 
     private val expected = listOf(
         Wire("esp-3V3", "oled-vcc"), Wire("esp-GND", "oled-gnd"),
         Wire("esp-GPIO21", "oled-sda"), Wire("esp-GPIO22", "oled-scl"),
         Wire("esp-VIN5V", "sonar-vcc"), Wire("esp-GND2", "sonar-gnd"),
-        Wire("esp-GPIO5", "sonar-trig"), Wire("esp-GPIO34", "sonar-echo"),
+        Wire("esp-GPIO5", "sonar-trig"),
+        Wire("sonar-echo", "divider-r1-in"), Wire("divider-r1-out", "divider-r2-in"),
+        Wire("divider-r1-out", "esp-GPIO34"), Wire("divider-r2-out", "esp-GND2"),
         Wire("ext5-vcc", "servo-vcc"), Wire("ext5-gnd", "servo-gnd"),
         Wire("ext5-gnd", "esp-GND2"), Wire("esp-GPIO18", "servo-sig"),
         Wire("esp-3V3", "buzz-vcc"), Wire("esp-GND", "buzz-gnd"),
@@ -189,7 +196,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         if (activeTab == 0) {
             txt(c, "MEJA PERAKITAN", 16f, 329f, 11f, cyan, true)
             txt(c, "Sentuh terminal pertama, lalu terminal tujuan.", 16f, 346f, 10f, muted)
-            drawEsp32(c, 16f, 359f, w - 32f, 225f)
+            drawEsp32(c, 16f, 359f, w - 32f, 218f)
 
             var y = 598f
             modules.forEachIndexed { index, module ->
@@ -197,11 +204,12 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 y += module.height + 10f
             }
             txt(c, "PETUNJUK KESELAMATAN", 16f, y + 7f, 11f, yellow, true)
-            rr(c, rect(16f, y + 18f, w - 16f, y + 98f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
-            txt(c, "GPIO ESP32 hanya aman untuk sinyal 3.3V.", 28f, y + 41f, 10f, text, true)
-            txt(c, "ECHO HC-SR04 harus melewati pembagi tegangan.", 28f, y + 59f, 10f, muted)
-            txt(c, "Servo gunakan 5V eksternal; satukan GND.", 28f, y + 77f, 10f, muted)
-            wireListTop = y + 128f
+            rr(c, rect(16f, y + 18f, w - 16f, y + 112f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
+            txt(c, "GPIO ESP32 hanya aman untuk sinyal 3.3V.", 28f, y + 40f, 10f, text, true)
+            txt(c, "ECHO 5V: resistor 1kΩ seri → GPIO34; 2kΩ ke GND.", 28f, y + 59f, 8.5f, muted)
+            txt(c, "Hasil pembagi dari 5V ≈ 3.33V pada GPIO.", 28f, y + 77f, 9f, muted)
+            txt(c, "Servo perlu 5V eksternal dan GND bersama.", 28f, y + 95f, 9f, muted)
+            wireListTop = y + 142f
             contentHeight = wireListTop + max(1, wires.size) * 31f + 75f
         } else {
             drawSimulation(c, w)
@@ -265,7 +273,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         if (missing.isNotEmpty() || extra.isNotEmpty()) {
             simulationRunning = false
             simulationError = true
-            simulationLog = "Perlu 15 koneksi benar; kurang ${missing.size}, salah ${extra.size}."
+            simulationLog = "Perlu ${expected.size} koneksi benar; kurang ${missing.size}, salah ${extra.size}."
             statusMessage = simulationLog
             invalidate()
             return
@@ -289,26 +297,63 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     }
 
     private fun drawEsp32(c: Canvas, x: Float, y: Float, w: Float, h: Float) {
-        rr(c, rect(x, y, x + w, y + h), 14f, Color.rgb(18, 57, 55), Color.rgb(47, 119, 108))
-        txt(c, "ESP32-WROOM-32  •  DEVKIT", x + 12f, y + 23f, 12f, text, true)
-        txt(c, "PAPAN MIKROKONTROLER", x + 12f, y + 39f, 9f, Color.rgb(160, 207, 194))
-        val chip = rect(x + w * .34f, y + 76f, x + w * .66f, y + 148f)
-        rr(c, chip, 8f, Color.rgb(14, 36, 42), Color.rgb(87, 143, 137))
-        centerTxt(c, "ESP32", chip, 14f, Color.rgb(165, 231, 214))
-        centerTxt(c, "WROOM", rect(chip.left, chip.top + 22f, chip.right, chip.bottom), 9f, muted, false)
-        txt(c, "USB", x + w * .46f, y + 179f, 9f, muted, true)
+        // Detailed native 2D top-view artwork inspired by a 30-pin ESP32 DevKit V1.
+        rr(c, rect(x, y, x + w, y + h), 12f, Color.rgb(19, 91, 76), Color.rgb(78, 158, 135))
+        rr(c, rect(x + 5f, y + 5f, x + w - 5f, y + h - 5f), 9f, Color.rgb(17, 78, 67), Color.rgb(37, 119, 102))
+        listOf(Pair(x + 12f, y + 12f), Pair(x + w - 12f, y + 12f),
+            Pair(x + 12f, y + h - 12f), Pair(x + w - 12f, y + h - 12f)).forEach {
+            fill(Color.rgb(199, 180, 124)); c.drawCircle(it.first, it.second, 4.2f, p)
+            fill(Color.rgb(17, 28, 35)); c.drawCircle(it.first, it.second, 2.2f, p)
+        }
+        txt(c, "ESP32 DEVKIT V1", x + 28f, y + 20f, 11f, text, true)
+        txt(c, "ESP-WROOM-32 • 30 PIN", x + 28f, y + 33f, 8f, Color.rgb(174, 221, 201), true)
 
-        val startY = y + 57f
+        val shield = rect(x + w * .365f, y + 49f, x + w * .635f, y + 143f)
+        rr(c, shield, 6f, Color.rgb(142, 151, 153), Color.rgb(218, 222, 217))
+        rr(c, rect(shield.left + 4f, shield.top + 4f, shield.right - 4f, shield.bottom - 4f), 4f, Color.rgb(112, 123, 127), Color.rgb(183, 190, 187))
+        txt(c, "ESP-WROOM", shield.left + 10f, shield.top + 28f, 8f, Color.rgb(27, 38, 43), true)
+        txt(c, "32", shield.left + 30f, shield.top + 43f, 15f, Color.rgb(26, 39, 43), true)
+        stroke(Color.rgb(220, 201, 130), 1f)
+        for (i in 0..4) c.drawLine(shield.left + 11f, shield.bottom - 10f + i * 1.5f, shield.right - 11f, shield.bottom - 10f + i * 1.5f, p)
+        fill(Color.rgb(35, 47, 54)); c.drawCircle(x + w * .32f, y + 95f, 6f, p)
+        fill(Color.rgb(35, 47, 54)); c.drawCircle(x + w * .68f, y + 95f, 6f, p)
+
+        val usb = rect(x + w * .425f, y + h - 33f, x + w * .575f, y + h - 8f)
+        rr(c, usb, 4f, Color.rgb(183, 190, 194), Color.rgb(236, 239, 237))
+        rr(c, rect(usb.left + 5f, usb.top + 5f, usb.right - 5f, usb.bottom - 4f), 2f, Color.rgb(58, 68, 74))
+        val en = rect(x + w * .29f, y + h - 28f, x + w * .35f, y + h - 18f)
+        val boot = rect(x + w * .65f, y + h - 28f, x + w * .71f, y + h - 18f)
+        rr(c, en, 2f, Color.rgb(38, 48, 53), Color.rgb(165, 177, 173))
+        rr(c, boot, 2f, Color.rgb(38, 48, 53), Color.rgb(165, 177, 173))
+        txt(c, "EN", en.left, en.top - 3f, 6f, muted, true)
+        txt(c, "BOOT", boot.left - 2f, boot.top - 3f, 6f, muted, true)
+
+        val startY = y + 49f
+        val pitch = 9.3f
         leftPins.forEachIndexed { i, name ->
-            val r = rect(x + 8f, startY + i * 25f, x + 66f, startY + i * 25f + 20f)
-            pinRects["esp-$name"] = r
-            drawPin(c, r, name, if (name == "GND") "ground" else if (name == "3V3") "power" else "gpio", "esp-$name" == selected)
+            val cy = startY + i * pitch
+            pinRects["esp-$name"] = rect(x + 3f, cy - 5f, x + 24f, cy + 5f)
+            val isGnd = name == "GND"
+            val isPower = name == "3V3"
+            rr(c, rect(x + 8f, cy - 3.2f, x + 15f, cy + 3.2f), 2f,
+                if ("esp-$name" == selected) Color.WHITE else if (isGnd) Color.rgb(94, 100, 107) else if (isPower) Color.rgb(220, 174, 77) else Color.rgb(201, 177, 111))
+            txt(c, name, x + 19f, cy + 2.6f, if (name.length > 5) 6.2f else 7f,
+                if ("esp-$name" == selected) Color.WHITE else Color.rgb(228, 239, 221), isPower)
         }
         rightPins.forEachIndexed { i, name ->
-            val r = rect(x + w - 66f, startY + i * 25f, x + w - 8f, startY + i * 25f + 20f)
-            pinRects["esp-$name"] = r
-            drawPin(c, r, name, if (name == "GND2") "ground" else if (name == "VIN5V") "power" else "gpio", "esp-$name" == selected)
+            val cy = startY + i * pitch
+            pinRects["esp-$name"] = rect(x + w - 24f, cy - 5f, x + w - 3f, cy + 5f)
+            val isGround = name.startsWith("GND")
+            val isPower = name == "VIN5V"
+            rr(c, rect(x + w - 15f, cy - 3.2f, x + w - 8f, cy + 3.2f), 2f,
+                if ("esp-$name" == selected) Color.WHITE else if (isGround) Color.rgb(94, 100, 107) else if (isPower) Color.rgb(220, 174, 77) else Color.rgb(201, 177, 111))
+            val label = if (name == "VIN5V") "VIN/5V" else name
+            p.textAlign = Paint.Align.RIGHT
+            txt(c, label, x + w - 19f, cy + 2.6f, if (name.length > 5) 6.2f else 7f,
+                if ("esp-$name" == selected) Color.WHITE else Color.rgb(228, 239, 221), isPower)
+            p.textAlign = Paint.Align.LEFT
         }
+        txt(c, "GPIO34/35/36/39: INPUT ONLY", x + 28f, y + h - 10f, 6f, Color.rgb(171, 210, 189))
     }
 
     private fun drawPin(c: Canvas, r: RectF, label: String, kind: String, isSelected: Boolean) {
@@ -318,27 +363,104 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     }
 
     private fun drawModule(c: Canvas, m: Module, x: Float, y: Float, w: Float, index: Int) {
-        rr(c, rect(x, y, x + w, y + m.height), 12f, panel2, border)
-        txt(c, m.title, x + 12f, y + 22f, 11f, text, true)
-        txt(c, m.description.take(64), x + 12f, y + 39f, 9f, muted)
+        rr(c, rect(x, y, x + w, y + m.height), 11f, Color.rgb(20, 31, 43), border)
+        rr(c, rect(x + 3f, y + 3f, x + w - 3f, y + m.height - 3f), 9f, Color.rgb(18, 29, 41), Color.rgb(37, 54, 70))
+        txt(c, m.title, x + 11f, y + 18f, 10f, text, true)
+        txt(c, m.description.take(72), x + 11f, y + 32f, 7.5f, muted)
+        drawModuleArtwork(c, m, x, y, w)
         val count = m.terminals.size
-        val gap = 7f
-        val usable = w - 24f
-        val tw = min(usable / count - gap, 75f)
+        val gap = 5f
+        val usable = w - 20f
+        val tw = min((usable - (count - 1) * gap) / count, if (count == 4) 69f else 82f)
         val total = count * tw + (count - 1) * gap
         val sx = x + (w - total) / 2f
         m.terminals.forEachIndexed { i, t ->
             val l = sx + i * (tw + gap)
-            val r = rect(l, y + 53f, l + tw, y + 82f)
+            val r = rect(l, y + m.height - 30f, l + tw, y + m.height - 7f)
             terminalRects[t.id] = r
             val fillColor = when (t.kind) {
-                "power" -> Color.rgb(226, 184, 91)
-                "ground" -> Color.rgb(67, 82, 99)
-                else -> Color.rgb(127, 190, 218)
+                "power" -> Color.rgb(218, 166, 71)
+                "ground" -> Color.rgb(66, 78, 91)
+                else -> Color.rgb(61, 137, 160)
             }
-            rr(c, r, 6f, if (selected == t.id) Color.rgb(255, 224, 144) else fillColor, if (selected == t.id) Color.WHITE else null)
-            centerTxt(c, t.label, r, if (t.label.length > 7) 8f else 9f, if (t.kind == "ground") Color.WHITE else Color.rgb(18, 35, 48))
+            rr(c, r, 5f, if (selected == t.id) Color.rgb(255, 224, 144) else fillColor,
+                if (selected == t.id) Color.WHITE else Color.rgb(104, 139, 151))
+            centerTxt(c, t.label, r, if (t.label.length > 7) 6.8f else 8f,
+                if (t.kind == "ground") Color.WHITE else Color.rgb(12, 28, 38))
         }
+    }
+
+    private fun drawModuleArtwork(c: Canvas, m: Module, x: Float, y: Float, w: Float) {
+        val key = m.title
+        when {
+            key.startsWith("OLED") -> {
+                val board = rect(x + w * .32f, y + 45f, x + w * .68f, y + m.height - 39f)
+                rr(c, board, 5f, Color.rgb(27, 72, 83), Color.rgb(73, 151, 158))
+                rr(c, rect(board.left + 9f, board.top + 4f, board.right - 9f, board.bottom - 7f), 3f, Color.rgb(1, 13, 21), Color.rgb(38, 102, 118))
+                txt(c, "NOVAL", board.left + 17f, board.top + 20f, 9f, Color.rgb(83, 226, 231), true)
+                txt(c, "0.96 OLED", board.left + 13f, board.top + 30f, 5.5f, Color.rgb(111, 183, 195))
+                fill(Color.rgb(213, 184, 118))
+                c.drawCircle(board.left + 4f, board.top + 4f, 1.6f, p)
+                c.drawCircle(board.right - 4f, board.top + 4f, 1.6f, p)
+            }
+            key.startsWith("HC-SR04") -> {
+                val board = rect(x + w * .30f, y + 49f, x + w * .70f, y + m.height - 39f)
+                rr(c, board, 4f, Color.rgb(30, 110, 133), Color.rgb(93, 183, 196))
+                for (i in 0..1) {
+                    val cx = board.left + 26f + i * (board.width - 52f)
+                    fill(Color.rgb(150, 161, 166)); c.drawCircle(cx, board.centerY(), 18f, p)
+                    stroke(Color.rgb(220, 225, 225), 2f); c.drawCircle(cx, board.centerY(), 15f, p)
+                    stroke(Color.rgb(92, 103, 111), 1f); c.drawCircle(cx, board.centerY(), 10f, p)
+                    fill(Color.rgb(77, 87, 94)); c.drawCircle(cx, board.centerY(), 4f, p)
+                }
+                txt(c, "ULTRASONIC", board.left + 8f, board.bottom - 3f, 5f, Color.WHITE, true)
+            }
+            key.startsWith("PEMBAGI") -> {
+                val card = rect(x + 26f, y + 50f, x + w - 26f, y + m.height - 39f)
+                rr(c, card, 5f, Color.rgb(48, 67, 59), Color.rgb(105, 138, 115))
+                drawResistor(c, x + w * .32f, card.top + 9f, "1kΩ")
+                drawResistor(c, x + w * .68f, card.bottom - 9f, "2kΩ")
+                txt(c, "ECHO → GPIO34", card.left + 10f, card.centerY() + 2f, 6f, Color.rgb(216, 233, 218), true)
+            }
+            key.startsWith("SERVO") -> {
+                val body = rect(x + w * .39f, y + 48f, x + w * .61f, y + m.height - 39f)
+                rr(c, body, 6f, Color.rgb(42, 101, 169), Color.rgb(116, 173, 223))
+                rr(c, rect(body.left + 5f, body.top + 5f, body.right - 5f, body.bottom - 5f), 4f, Color.rgb(54, 123, 193), Color.rgb(147, 190, 226))
+                fill(Color.rgb(224, 226, 217)); c.drawCircle(body.centerX(), body.top + 8f, 7f, p)
+                stroke(Color.rgb(250, 250, 242), 3f)
+                c.drawLine(body.centerX() - 12f, body.top + 8f, body.centerX() + 12f, body.top + 8f, p)
+                c.drawLine(body.centerX(), body.top - 2f, body.centerX(), body.top + 18f, p)
+                fill(Color.rgb(223, 169, 63)); c.drawCircle(body.centerX(), body.top + 8f, 2f, p)
+            }
+            key.startsWith("ACTIVE BUZZER") -> {
+                val board = rect(x + w * .34f, y + 48f, x + w * .66f, y + m.height - 39f)
+                rr(c, board, 4f, Color.rgb(27, 105, 71), Color.rgb(86, 156, 113))
+                rr(c, rect(board.centerX() - 18f, board.top + 3f, board.centerX() + 18f, board.bottom - 3f), 15f, Color.rgb(31, 37, 40), Color.rgb(157, 164, 159))
+                stroke(Color.rgb(98, 111, 113), 1f)
+                for (i in -1..1) c.drawLine(board.centerX() - 10f, board.centerY() + i * 4f, board.centerX() + 10f, board.centerY() + i * 4f, p)
+                fill(Color.rgb(221, 68, 57)); c.drawCircle(board.right - 7f, board.top + 7f, 2.5f, p)
+            }
+            key.startsWith("SUPLAI") -> {
+                val board = rect(x + w * .34f, y + 48f, x + w * .66f, y + m.height - 39f)
+                rr(c, board, 4f, Color.rgb(34, 72, 109), Color.rgb(92, 148, 189))
+                rr(c, rect(board.left + 3f, board.top + 5f, board.left + 18f, board.bottom - 5f), 2f, Color.rgb(199, 144, 49), Color.rgb(235, 189, 92))
+                rr(c, rect(board.right - 18f, board.top + 5f, board.right - 3f, board.bottom - 5f), 2f, Color.rgb(199, 144, 49), Color.rgb(235, 189, 92))
+                txt(c, "DC 5V", board.left + 22f, board.centerY() + 3f, 7f, Color.WHITE, true)
+            }
+        }
+    }
+
+    private fun drawResistor(c: Canvas, cx: Float, cy: Float, label: String) {
+        stroke(Color.rgb(205, 185, 132), 1.3f)
+        c.drawLine(cx - 45f, cy, cx - 30f, cy, p)
+        c.drawLine(cx + 30f, cy, cx + 45f, cy, p)
+        val body = rect(cx - 30f, cy - 4.5f, cx + 30f, cy + 4.5f)
+        rr(c, body, 4f, Color.rgb(205, 180, 129), Color.rgb(236, 218, 177))
+        for (offset in listOf(-14f, -5f, 5f, 14f)) {
+            fill(when (offset) { -14f -> Color.rgb(115, 69, 39); -5f -> Color.rgb(193, 69, 44); 5f -> Color.rgb(41, 47, 48); else -> Color.rgb(197, 157, 61) })
+            c.drawRect(cx + offset - 1.2f, body.top, cx + offset + 1.2f, body.bottom, p)
+        }
+        txt(c, label, cx - 12f, cy + 13f, 6f, Color.rgb(221, 232, 220), true)
     }
 
     private fun drawWires(c: Canvas) {
@@ -347,7 +469,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             val b = pinRects[wire.to] ?: terminalRects[wire.to]
             if (a != null && b != null) {
                 val (ax, ay) = point(a); val (bx, by) = point(b)
-                val color = wireColor(wire)
+                val correct = expected.any { same(wire, it) }
+                val color = if (checked) { if (correct) green else red } else wireColor(wire)
                 val path = Path().apply {
                     moveTo(ax, ay)
                     val mid = (ay + by) / 2f
@@ -382,7 +505,9 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         id == "oled-vcc" -> "OLED VCC"; id == "oled-gnd" -> "OLED GND"
         id == "oled-sda" -> "OLED SDA"; id == "oled-scl" -> "OLED SCL"
         id == "sonar-vcc" -> "SONAR VCC"; id == "sonar-gnd" -> "SONAR GND"
-        id == "sonar-trig" -> "TRIG"; id == "sonar-echo" -> "ECHO SAFE"
+        id == "sonar-trig" -> "TRIG"; id == "sonar-echo" -> "ECHO 5V"
+        id == "divider-r1-in" -> "DIVIDER 1K IN"; id == "divider-r1-out" -> "DIVIDER 1K OUT"
+        id == "divider-r2-in" -> "DIVIDER 2K IN"; id == "divider-r2-out" -> "DIVIDER 2K GND"
         id == "servo-vcc" -> "SERVO 5V"; id == "servo-gnd" -> "SERVO GND"
         id == "servo-sig" -> "SERVO SIG"; id == "buzz-vcc" -> "BUZZER VCC"
         id == "buzz-gnd" -> "BUZZER GND"; id == "buzz-sig" -> "BUZZER IN"
@@ -394,6 +519,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         return when {
             both.contains("gnd") || both.contains("minus") -> Color.rgb(129, 145, 164)
             both.contains("vcc") || both.contains("3v3") || both.contains("vin5v") || both.contains("plus") -> Color.rgb(235, 91, 91)
+            both.contains("echo") || both.contains("1k") || both.contains("2k") -> Color.rgb(239, 154, 76)
+            both.contains("servo") || both.contains("gpio18") -> Color.rgb(184, 131, 231)
             else -> Color.rgb(54, 183, 230)
         }
     }
@@ -476,7 +603,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         checked = true
         passed = missing.isEmpty() && extra.isEmpty()
         statusMessage = when {
-            passed -> "15 koneksi sesuai rancangan latihan. Status hijau."
+            passed -> "${expected.size} koneksi sesuai rancangan latihan. Status hijau."
             missing.isNotEmpty() && extra.isEmpty() -> "${missing.size} koneksi belum benar. Periksa daftar kabel."
             else -> "${missing.size} koneksi kurang, ${extra.size} kabel tidak sesuai."
         }
