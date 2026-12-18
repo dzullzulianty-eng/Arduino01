@@ -1531,6 +1531,140 @@ private class Noval3DRenderer(
         Matrix.perspectiveM(projection, 0, 39f, max(0.3f, currentAspect), 0.1f, 55f)
     }
 
+    /**
+     * Advance the physical RC state once per rendered frame. The electrical
+     * network is rebuilt from the same wire + breadboard union-find topology
+     * used by the circuit checker; capacitor charge survives topology edits.
+     */
+    private fun advanceTransientCircuit() {
+        val capacitorPlaced = parts.any { it.kind == PartKind.CAPACITOR && it.placed }
+        if (!capacitorPlaced) {
+            if (transientCapacitorStatus != "OPEN") {
+                transientCapacitorStatus = "OPEN"
+                publishTransientCapacitorTelemetry(force = true)
+            }
+            return
+        }
+
+        val now = SystemClock.elapsedRealtimeNanos()
+        val revision = preferences.getLong("circuit_revision", 0L)
+        if (revision != transientCircuitRevision) {
+            // Wiring changes do not erase stored capacitor charge. Only reset the
+            // time origin so an edit/pause cannot become one artificial huge step.
+            transientCircuitRevision = revision
+            transientLastStepNanos = now
+            publishTransientCapacitorTelemetry(force = true)
+            return
+        }
+        if (transientLastStepNanos == 0L) {
+            transientLastStepNanos = now
+            return
+        }
+
+        val elapsedMicros = ((now - transientLastStepNanos).coerceAtLeast(0L) / 1_000L)
+        if (elapsedMicros < 500L) return
+        // Limit a frame gap to 50 ms. Android rendering is not a deterministic
+        // simulator clock; do not integrate a long pause as one enormous step.
+        val stepMicros = elapsedMicros.coerceAtMost(50_000L)
+        transientLastStepNanos = now
+
+        val uf = buildUnionFind()
+        fun node(id: String): String = uf.find(nodeForEndpoint(id))
+        fun placed(kind: PartKind): Boolean = parts.any { it.kind == kind && it.placed }
+
+        val sources = mutableListOf(
+            DcVoltageSource(node("esp-3V3"), 3.3, "ESP32 3V3"),
+            DcVoltageSource(node("esp-VIN5V"), 5.0, "ESP32 VIN/5V"),
+            DcVoltageSource(node("esp-GND"), 0.0, "ESP32 GND"),
+            DcVoltageSource(node("esp-GND2"), 0.0, "ESP32 GND2")
+        )
+        val externalSupplyGrounded = placed(PartKind.POWER) && node("ext5-gnd") == node("esp-GND")
+        if (externalSupplyGrounded) {
+            sources += DcVoltageSource(node("ext5-vcc"), 5.0, "Suplai eksternal +5V")
+        }
+        val echoSourceActive = placed(PartKind.HC_SR04) &&
+            node("esp-VIN5V") == node("sonar-vcc") &&
+            node("esp-GND") == node("sonar-gnd")
+        if (echoSourceActive) {
+            sources += DcVoltageSource(node("sonar-echo"), 5.0, "HC-SR04 ECHO HIGH")
+        }
+
+        val resistors = mutableListOf<DcResistor>()
+        if (placed(PartKind.R1)) resistors += DcResistor("R1", node("r1-a"), node("r1-b"), 1_000.0)
+        if (placed(PartKind.R2)) resistors += DcResistor("R2", node("r2-a"), node("r2-b"), 1_500.0)
+        if (placed(PartKind.R3)) resistors += DcResistor("R3", node("r3-a"), node("r3-b"), 1_000.0)
+        if (placed(PartKind.R4)) resistors += DcResistor("R4", node("r4-a"), node("r4-b"), 1_000.0)
+
+        val capacitor = TransientCapacitor(
+            id = "C1",
+            nodeA = node("cap-plus"),
+            nodeB = node("cap-minus"),
+            capacitanceFarads = 100e-6,
+            initialVoltageVolts = 0.0
+        )
+        val previous = previousCapacitorVoltages["C1"]
+            ?: preferences.getFloat("device_transient_c1_voltage_v", 0f).toDouble()
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            voltageSources = sources,
+            resistors = resistors,
+            capacitors = listOf(capacitor),
+            previousCapacitorVoltages = mapOf("C1" to previous),
+            dtSeconds = stepMicros / 1_000_000.0
+        )
+        val point = result.capacitors["C1"]
+        val solvedVoltage = point?.voltageVolts
+        val solvedCurrent = point?.currentMilliAmps
+        val solvedEnergy = point?.storedEnergyMilliJoules
+
+        transientCapacitorStatus = when {
+            preferences.getBoolean("device_power_fault", false) || result.sourceConflicts.isNotEmpty() ->
+                "POWER_FAULT"
+            result.invalidCapacitors.isNotEmpty() || result.invalidResistors.isNotEmpty() ->
+                "INVALID"
+            point == null -> "INVALID"
+            point.status != "SOLVED" -> point.status
+            solvedVoltage == null || solvedCurrent == null || solvedEnergy == null -> "INVALID"
+            solvedVoltage < -0.10 -> "REVERSED"
+            solvedVoltage > 6.3 + 1e-6 -> "OVER_VOLTAGE"
+            solvedCurrent > 0.02 -> "CHARGING"
+            solvedCurrent < -0.02 -> "DISCHARGING"
+            else -> "HOLDING"
+        }
+
+        if (point?.status == "SOLVED" && solvedVoltage != null) {
+            previousCapacitorVoltages["C1"] = solvedVoltage
+            transientCapacitorVoltage = solvedVoltage
+            transientCapacitorCurrentMilliAmps = solvedCurrent ?: 0.0
+            transientCapacitorEnergyMilliJoules = solvedEnergy ?: 0.0
+        }
+        publishTransientCapacitorTelemetry()
+    }
+
+    private fun publishTransientCapacitorTelemetry(force: Boolean = false) {
+        val voltage = transientCapacitorVoltage
+        val current = transientCapacitorCurrentMilliAmps
+        val energy = transientCapacitorEnergyMilliJoules
+        val signature = listOf(
+            transientCapacitorStatus,
+            (voltage * 1_000.0).roundToInt(),
+            (current * 100.0).roundToInt(),
+            (energy * 1_000.0).roundToInt()
+        ).joinToString(":")
+        val now = SystemClock.elapsedRealtimeNanos()
+        if (!force && signature == lastTransientTelemetrySignature &&
+            now - lastTransientTelemetryNanos < 100_000_000L) return
+        lastTransientTelemetrySignature = signature
+        lastTransientTelemetryNanos = now
+        preferences.edit()
+            .putString("device_transient_c1_status", transientCapacitorStatus)
+            .putFloat("device_transient_c1_voltage_v", voltage.toFloat())
+            .putFloat("device_transient_c1_current_ma", current.toFloat())
+            .putFloat("device_transient_c1_energy_mj", energy.toFloat())
+            .putFloat("device_transient_c1_capacitance_uf", 100f)
+            .putInt("device_transient_step_us", 50_000)
+            .apply()
+    }
+
     private fun syncSketchState() {
         val revision = preferences.getLong("sketch_revision", 0L)
         val circuitRevision = preferences.getLong("circuit_revision", 0L)
