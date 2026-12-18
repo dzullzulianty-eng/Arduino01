@@ -1279,8 +1279,13 @@ private class Noval3DRenderer(
                 Base64.decode(json.optString("lcdFrame", ""), Base64.DEFAULT).copyOf(1024)
             }.getOrDefault(ByteArray(1024))
         } else {
-            oledLine1 = "OLED BELUM TERHUBUNG"
-            oledLine2 = "Periksa GPIO21/22 dan daya"
+            if (powerFault) {
+                oledLine1 = "POWER DOMAIN FAULT"
+                oledLine2 = "Periksa rail 3V3 / 5V"
+            } else {
+                oledLine1 = "OLED BELUM TERHUBUNG"
+                oledLine2 = "Periksa GPIO21/22 dan daya"
+            }
             oledFrameBytes = ByteArray(1024)
         }
 
