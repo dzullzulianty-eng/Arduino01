@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 17' in gradle and 'versionName = "1.2.1"' in gradle,
-            "Android project version should be 1.2.1")
+    require('versionCode = 18' in gradle and 'versionName = "1.2.2"' in gradle,
+            "Android project version should be 1.2.2")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -276,7 +276,8 @@ def audit_android_and_docs() -> None:
                 "Serial.println", "servoWrite", "delayMicroseconds", "ForStmt", "IfStmt",
                 "requireOutputGpio", "device_sensor_connected", "pulseWidth >= 10L",
                 "override fun micros()", "analog_input_$pin", "INPUT_PULLDOWN",
-                "virtualMicros += timeout"):
+                "virtualMicros += timeout", '"millis" -> (io.micros() / 1_000L).toDouble()',
+                "maxOf(wallClockMicros, virtualMicros)"):
         require(api in sketch_engine, f"Sketch runtime API/grammar missing: {api}")
     require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
             "Sketch IDE must expose its supported coding API and running state")
@@ -299,7 +300,7 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.2.1" in readme,
+    require("Current development stage: 1.2.2" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")

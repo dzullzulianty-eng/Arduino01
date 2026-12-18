@@ -499,8 +499,7 @@ object ArduinoSketchCompiler {
 
 private class SketchVirtualMachine(
     private val program: SketchProgram,
-    private val io: SketchHardwareIo,
-    private val clock: () -> Long
+    private val io: SketchHardwareIo
 ) {
     private val globals = mutableMapOf<String, Any?>()
     private val scopes = ArrayDeque<MutableMap<String, Any?>>()
@@ -644,7 +643,7 @@ private class SketchVirtualMachine(
                 loopDelayMs = (loopDelayMs + (microseconds + 999L) / 1_000L).coerceAtMost(5_000)
                 0.0
             }
-            "millis" -> clock().toDouble()
+            "millis" -> (io.micros() / 1_000L).toDouble()
             "micros" -> io.micros().toDouble()
             "Serial.begin" -> 0.0
             "Serial.print" -> { io.serial(text(a), false); 0.0 }
@@ -840,7 +839,7 @@ object SketchRuntimeSession {
         logLines.clear()
         serialPending = ""
         startedAt = SystemClock.elapsedRealtime()
-        vm = SketchVirtualMachine(program, createIo()) { SystemClock.elapsedRealtime() - startedAt }
+        vm = SketchVirtualMachine(program, createIo())
         preferences?.edit()
             ?.putString("sketch_source", source)
             ?.putBoolean("sketch_running", true)
@@ -1032,7 +1031,10 @@ object SketchRuntimeSession {
             virtualMicros += microseconds.coerceAtLeast(0L)
         }
 
-        override fun micros(): Long = virtualMicros
+        override fun micros(): Long {
+            val wallClockMicros = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L) * 1_000L
+            return maxOf(wallClockMicros, virtualMicros)
+        }
     }
 
     private fun appendLog(message: String) {

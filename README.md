@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.2.1
+## Current development stage: 1.2.2
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -25,7 +25,7 @@ Versi 1.2.0 meningkatkan editor sketch native. Buka **MEJA 3D → KODE**. Tulis 
 
 Kode kini mengendalikan komponen 3D berdasarkan nomor pin: GPIO25 menggerakkan LED langsung jika rangkaiannya tersambung, GPIO27 menggerakkan basis NPN jika jalur transistor tersambung, GPIO23 mengendalikan buzzer jika kabel sinyal/daya benar, dan Servo GPIO18 bergerak jika sinyal serta catu eksternal tersambung. Jika komponen atau kabel belum terpasang, komponen tersebut tidak menyala/bergerak dan status menjelaskan koneksi yang kurang.
 
-Model HC-SR04 memerlukan pulsa TRIG GPIO26 sekurangnya 10 µs sebelum pulseIn(GPIO34, HIGH, timeout) mengembalikan waktu ECHO virtual sekitar 58 µs per cm. Tanpa sensor atau pembagi ECHO yang tersambung di papan 3D, pulseIn mengembalikan 0. Contoh sketch menganggap timeout/no-echo sebagai jalur kosong, bukan jarak 0 cm. Tombol GPIO33 memakai INPUT_PULLUP aktif-rendah. Slider **ADC32** mengatur nilai analogRead(GPIO32) dari 0 sampai 4095; slider **JARAK** mengatur input sensor ultrasonik. Tombol **API / PETUNJUK** di editor menjelaskan API yang didukung. Tombol **WOKWI MCU** menyalin sketch saat ini ke clipboard lalu membuka simulator ESP32 di browser; tempel kode ke `sketch.ino`, pilih/tambahkan library yang diperlukan, lalu tekan Run.
+Model HC-SR04 memerlukan pulsa TRIG GPIO26 sekurangnya 10 µs sebelum pulseIn(GPIO34, HIGH, timeout) mengembalikan waktu ECHO virtual sekitar 58 µs per cm. Tanpa sensor atau pembagi ECHO yang tersambung di papan 3D, pulseIn mengembalikan 0. Contoh sketch menganggap timeout/no-echo sebagai jalur kosong, bukan jarak 0 cm. Tombol GPIO33 memakai INPUT_PULLUP aktif-rendah. Slider **ADC32** mengatur nilai analogRead(GPIO32) dari 0 sampai 4095; slider **JARAK** mengatur input sensor ultrasonik. Tombol **API / PETUNJUK** di editor menjelaskan API yang didukung. Tombol **WOKWI MCU** menyalin sketch saat ini ke clipboard lalu membuka simulator ESP32 di browser; tempel kode ke `sketch.ino`, pilih/tambahkan library yang diperlukan, lalu tekan Run. Timer virtual `millis()` dan `micros()` memakai basis waktu yang sama; delay dan pulse ECHO ikut memajukan waktu simulasi.
 
 Subset yang didukung: deklarasi variabel dasar, konstanta dan #define sederhana; fungsi setup/loop dan fungsi pengguna sederhana; if/else, while, for dasar, return, break; operator aritmetika/logika/perbandingan, ternary, ++/--; pinMode, digitalWrite/Read, analogWrite/Read, delay, delayMicroseconds, millis/micros, pulseIn, map, constrain, min/max/abs/sqrt; Serial.begin/print/println; dukungan terbatas untuk objek ESP32Servo melalui attach(pin) dan write(angle). API khusus NOVAL: servoWrite, tone, oledPrint.
 
