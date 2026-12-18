@@ -262,6 +262,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, body, 13f, Color.rgb(221, 225, 220), Color.rgb(148, 160, 158))
         rr(c, rect(x + 5f, y + 5f, x + w - 5f, y + h - 5f), 10f, Color.rgb(235, 237, 232), Color.rgb(197, 204, 200))
         txt(c, "BREADBOARD MINI • 400 TIE POINTS", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
+        txt(c, "A–E / F–J: 5 LUBANG TIAP KOLOM TERHUBUNG", x + 12f, y + 35f, 6f, Color.rgb(96, 109, 106))
 
         val r1 = rect(x + w - 166f, y + 7f, x + w - 88f, y + 29f)
         val r2 = rect(x + w - 82f, y + 7f, x + w - 7f, y + 29f)
@@ -446,29 +447,16 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
     private fun validateCircuit(): CircuitValidation {
         val roots = buildConnectivity()
-        val missing = requiredNets.filter { (_, members) ->
-            members.drop(1).any { !isConnected(roots, members.first(), it) }
-        }.map { it.first }
-
-        val shorts = mutableListOf<String>()
-        for (i in requiredNets.indices) {
-            for (j in i + 1 until requiredNets.size) {
-                val rootsA = requiredNets[i].second.map { roots[it] ?: it }.toSet()
-                val rootsB = requiredNets[j].second.map { roots[it] ?: it }.toSet()
-                if (rootsA.intersect(rootsB).isNotEmpty()) {
-                    shorts.add("${requiredNets[i].first} terhubung singkat dengan ${requiredNets[j].first}")
-                }
-            }
-        }
-
         val resistorIssues = mutableListOf<String>()
         val r1 = resistorPlacements.firstOrNull { it.id == "R1" && it.value == "1kΩ" }
         val r2 = resistorPlacements.firstOrNull { it.id == "R2" && it.value == "2kΩ" }
+
         if (r1 == null) resistorIssues.add("Resistor R1 1kΩ belum dipasang.")
         if (r2 == null) resistorIssues.add("Resistor R2 2kΩ belum dipasang.")
         if (resistorPlacements.count { it.id == "R1" } > 1) resistorIssues.add("R1 terpasang lebih dari satu kali.")
         if (resistorPlacements.count { it.id == "R2" } > 1) resistorIssues.add("R2 terpasang lebih dari satu kali.")
 
+        var dividerOption: List<String>? = null
         if (r1 != null && r2 != null) {
             val a1 = breadboardNode(r1.firstHole)
             val b1 = breadboardNode(r1.secondHole)
@@ -477,26 +465,62 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             if (a1 == b1) resistorIssues.add("Kedua kaki R1 berada pada strip yang sama; resistor tersingkat.")
             if (a2 == b2) resistorIssues.add("Kedua kaki R2 berada pada strip yang sama; resistor tersingkat.")
 
-            val echo = "sonar-echo"
-            val midpoint = "esp-GPIO34"
-            val ground = "esp-GND2"
             val options = listOf(
                 listOf(r1.firstHole, r1.secondHole, r2.firstHole, r2.secondHole),
                 listOf(r1.firstHole, r1.secondHole, r2.secondHole, r2.firstHole),
                 listOf(r1.secondHole, r1.firstHole, r2.firstHole, r2.secondHole),
                 listOf(r1.secondHole, r1.firstHole, r2.secondHole, r2.firstHole)
             )
-            val dividerCorrect = options.any { option ->
-                isConnected(roots, echo, option[0]) &&
-                    isConnected(roots, option[1], midpoint) &&
-                    isConnected(roots, option[1], option[2]) &&
-                    isConnected(roots, option[3], ground)
+            fun score(option: List<String>): Int {
+                var result = 0
+                if (isConnected(roots, "sonar-echo", option[0])) result++
+                if (isConnected(roots, option[1], "esp-GPIO34")) result++
+                if (isConnected(roots, option[1], option[2])) result++
+                if (isConnected(roots, option[3], "esp-GND2")) result++
+                return result
             }
-            if (!dividerCorrect && a1 != b1 && a2 != b2) {
-                resistorIssues.add("Susunan R1/R2 belum membentuk pembagi ECHO: ECHO → R1 → GPIO34/titik tengah → R2 → GND.")
+            dividerOption = options.maxByOrNull { score(it) }
+            if (dividerOption == null || score(dividerOption!!) < 4) {
+                resistorIssues.add("Jalur pembagi belum lengkap: ECHO → R1 → GPIO34/titik tengah → R2 → GND.")
             }
         }
-        return CircuitValidation(missing, shorts, resistorIssues)
+
+        // The resistor's two legs remain separate electrical nets. A resistor is not a wire/short.
+        val netsForCheck = requiredNets.toMutableList()
+        if (dividerOption != null) {
+            val option = dividerOption!!
+            val groundIndex = netsForCheck.indexOfFirst { it.first == "COMMON GND / SENSOR + SERVO" }
+            if (groundIndex >= 0) {
+                val groundNet = netsForCheck[groundIndex]
+                netsForCheck[groundIndex] = groundNet.first to (groundNet.second + option[3])
+            }
+            netsForCheck.add("HC-SR04 ECHO / R1 INPUT" to listOf("sonar-echo", option[0]))
+            netsForCheck.add("DIVIDER MIDPOINT / GPIO34" to listOf(option[1], option[2], "esp-GPIO34"))
+        }
+
+        val missing = netsForCheck.filter { (_, members) ->
+            members.drop(1).any { !isConnected(roots, members.first(), it) }
+        }.map { it.first }
+
+        val shorts = mutableListOf<String>()
+        for (i in netsForCheck.indices) {
+            for (j in i + 1 until netsForCheck.size) {
+                val rootsA = netsForCheck[i].second.map { roots[it] ?: it }.toSet()
+                val rootsB = netsForCheck[j].second.map { roots[it] ?: it }.toSet()
+                if (rootsA.intersect(rootsB).isNotEmpty()) {
+                    shorts.add("${netsForCheck[i].first} terhubung singkat dengan ${netsForCheck[j].first}")
+                }
+            }
+        }
+
+        if (isConnected(roots, "sonar-echo", "esp-GPIO34")) {
+            shorts.add("ECHO 5V HC-SR04 tersambung langsung ke GPIO34; pembagi tegangan ter-bypass.")
+        }
+        if (isConnected(roots, "sonar-echo", "esp-GND2")) {
+            shorts.add("Sinyal ECHO tersambung ke GND.")
+        }
+
+        return CircuitValidation(missing, shorts.distinct(), resistorIssues)
     }
 
     private fun wireCheckedColor(wire: Wire): Int? {
@@ -793,17 +817,29 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val y = wireListTop
         txt(c, "KABEL TERPASANG  •  ${wires.size}", 16f, y, 11f, cyan, true)
         if (wires.isEmpty()) {
-            txt(c, "Belum ada kabel. Mulai dengan OLED.", 16f, y + 23f, 10f, muted)
-            return
+            txt(c, "Belum ada kabel. Hubungkan terminal ke lubang breadboard.", 16f, y + 23f, 9f, muted)
+        } else {
+            wires.forEachIndexed { i, wire ->
+                val row = rect(16f, y + 11f + i * 31f, screenW - 16f, y + 38f + i * 31f)
+                wireRects.add(Pair(row, i))
+                rr(c, row, 7f, panel, border)
+                fill(if (checked) wireCheckedColor(wire) ?: wireColor(wire) else wireColor(wire))
+                c.drawCircle(27f, row.centerY(), 3f, p)
+                txt(c, "${pretty(wire.from)}  ↔  ${pretty(wire.to)}", 37f, row.centerY() + 3.5f, 8.5f, text)
+                txt(c, "×", screenW - 31f, row.centerY() + 4f, 16f, red, true)
+            }
         }
-        wires.forEachIndexed { i, wire ->
-            val row = rect(16f, y + 11f + i * 31f, screenW - 16f, y + 38f + i * 31f)
-            wireRects.add(Pair(row, i))
-            rr(c, row, 7f, panel, border)
-            fill(if (checked) wireCheckedColor(wire) ?: wireColor(wire) else wireColor(wire))
-            c.drawCircle(27f, row.centerY(), 3f, p)
-            txt(c, "${pretty(wire.from)}  ↔  ${pretty(wire.to)}", 37f, row.centerY() + 3.5f, 9f, text)
-            txt(c, "×", screenW - 31f, row.centerY() + 4f, 16f, red, true)
+        val resistorTop = y + 19f + max(1, wires.size) * 31f
+        txt(c, "RESISTOR PADA BREADBOARD  •  ${resistorPlacements.size}/2", 16f, resistorTop, 10f, cyan, true)
+        if (resistorPlacements.isEmpty()) {
+            txt(c, "Pilih PASANG 1kΩ atau PASANG 2kΩ di papan.", 16f, resistorTop + 19f, 9f, muted)
+        } else {
+            resistorPlacements.forEachIndexed { index, placement ->
+                val rowY = resistorTop + 7f + index * 27f
+                rr(c, rect(16f, rowY, screenW - 16f, rowY + 23f), 6f, panel, border)
+                txt(c, "${placement.id}  •  ${placement.value}  •  ${pretty(placement.firstHole)} ↔ ${pretty(placement.secondHole)}",
+                    25f, rowY + 15f, 8f, text)
+            }
         }
     }
 
