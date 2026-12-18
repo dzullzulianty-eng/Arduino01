@@ -177,9 +177,9 @@ internal object NovalLiveMonitor {
             "INVALID", "INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"
             "BYPASSED" -> "C1 BYPASSED • Vcore ${"%.3f".format(Locale.US, rcVoltage)}V"
             "GPIO_OVERCURRENT" -> "C1 GPIO! • Vt ${"%.3f".format(Locale.US, rcTerminalVoltage)}V • Iout ${"%.2f".format(Locale.US, rcSeriesCurrent)}mA"
-            "CHARGING" -> "C1 CHG Vt${"%.3f".format(Locale.US, rcTerminalVoltage)} Vc${"%.3f".format(Locale.US, rcVoltage)}V Ic+${"%.2f".format(Locale.US, rcCurrent)} Il${"%.3f".format(Locale.US, rcLeakage)}mA ESR${"%.3f".format(Locale.US, rcEsrDrop)}V/${"%.2f".format(Locale.US, rcEsrPower)}mW Io${"%.2f".format(Locale.US, rcSeriesCurrent)} dt${rcStepMicros}us"
-            "DISCHARGING" -> "C1 DIS Vt${"%.3f".format(Locale.US, rcTerminalVoltage)} Vc${"%.3f".format(Locale.US, rcVoltage)}V Ic${"%.2f".format(Locale.US, rcCurrent)} Il${"%.3f".format(Locale.US, rcLeakage)}mA ESR${"%.3f".format(Locale.US, rcEsrDrop)}V/${"%.2f".format(Locale.US, rcEsrPower)}mW Io${"%.2f".format(Locale.US, rcSeriesCurrent)} dt${rcStepMicros}us"
-            else -> "C1 HOLD Vt${"%.3f".format(Locale.US, rcTerminalVoltage)} Vc${"%.3f".format(Locale.US, rcVoltage)}V Il${"%.3f".format(Locale.US, rcLeakage)}mA ESR P${"%.2f".format(Locale.US, rcEsrPower)}mW E${"%.3f".format(Locale.US, rcEnergy)} dt${rcStepMicros}us"
+            "CHARGING" -> "C1 CHG Vt${"%.2f".format(Locale.US, rcTerminalVoltage)} Vc${"%.2f".format(Locale.US, rcVoltage)}V Ic+${"%.2f".format(Locale.US, rcCurrent)} Il${"%.3f".format(Locale.US, rcLeakage)} Io${"%.2f".format(Locale.US, rcSeriesCurrent)}mA ESR${"%.3f".format(Locale.US, rcEsrDrop)}V P${"%.2f".format(Locale.US, rcEsrPower)}mW dt${rcStepMicros}us"
+            "DISCHARGING" -> "C1 DIS Vt${"%.2f".format(Locale.US, rcTerminalVoltage)} Vc${"%.2f".format(Locale.US, rcVoltage)}V Ic${"%.2f".format(Locale.US, rcCurrent)} Il${"%.3f".format(Locale.US, rcLeakage)} Io${"%.2f".format(Locale.US, rcSeriesCurrent)}mA ESR${"%.3f".format(Locale.US, rcEsrDrop)}V P${"%.2f".format(Locale.US, rcEsrPower)}mW dt${rcStepMicros}us"
+            else -> "C1 HOLD Vt${"%.2f".format(Locale.US, rcTerminalVoltage)} Vc${"%.2f".format(Locale.US, rcVoltage)}V Il${"%.3f".format(Locale.US, rcLeakage)} Io${"%.2f".format(Locale.US, rcSeriesCurrent)}mA ESR P${"%.2f".format(Locale.US, rcEsrPower)}mW E${"%.3f".format(Locale.US, rcEnergy)} dt${rcStepMicros}us"
         }
         return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine\n$directLedLine\n$npnLine\n$rcLine"
     }
