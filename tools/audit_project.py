@@ -186,7 +186,7 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 18' in gradle and 'versionName = "1.2.2"' in gradle,
+    require('versionCode = 19' in gradle and 'versionName = "1.3.0"' in gradle,
             "Android project version should be 1.2.2")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
@@ -284,6 +284,15 @@ def audit_android_and_docs() -> None:
     require("WOKWI MCU" in sketch_ui and "ClipboardManager" in sketch_ui
             and "wokwi.com/projects/new/esp32" in sketch_ui,
             "Sketch IDE must provide a copy-and-open path to the full ESP32 MCU simulator")
+    require("extractBitmaps" in sketch_engine and '"drawBitmap" ->' in sketch_engine
+            and "lcdDrawBitmap" in sketch_engine,
+            "Native OLED bitmap extraction/drawing is missing")
+    require("NovalLcdDisplay" in sketch_engine and "lcdFrame" in sketch_engine,
+            "Native sketch runner must publish the LCD framebuffer")
+    require("KODE 2" in sketch_ui and "combinedSource()" in sketch_ui,
+            "The two sketch tabs must be combined for BUILD/RUN")
+    require("oledFrameBytes" in scene3d and "isLit(sx, sy)" in scene3d,
+            "3D OLED must render the live framebuffer")
     require("analog_input_32" in scene3d and "ADC32:" in scene3d,
             "3D workbench must expose a controllable ADC input for analogRead(GPIO32)")
     require("syncSketchState()" in scene3d and "sketch_revision" in scene3d,

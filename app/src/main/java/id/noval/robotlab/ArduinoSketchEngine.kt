@@ -31,6 +31,18 @@ interface SketchHardwareIo {
     fun delayMillis(milliseconds: Long)
     fun delayMicroseconds(microseconds: Long)
     fun micros(): Long
+    fun lcdBegin(width: Int, height: Int, address: Int): Boolean
+    fun lcdClear()
+    fun lcdSetTextSize(size: Int)
+    fun lcdSetTextColor(foreground: Int, background: Int?)
+    fun lcdSetCursor(x: Int, y: Int)
+    fun lcdPrint(value: String, newline: Boolean)
+    fun lcdDrawPixel(x: Int, y: Int, color: Int)
+    fun lcdDrawLine(x0: Int, y0: Int, x1: Int, y1: Int, color: Int)
+    fun lcdDrawRect(x: Int, y: Int, width: Int, height: Int, color: Int, filled: Boolean)
+    fun lcdDrawCircle(x: Int, y: Int, radius: Int, color: Int, filled: Boolean)
+    fun lcdDrawBitmap(x: Int, y: Int, bytes: IntArray, width: Int, height: Int, color: Int)
+    fun lcdFlush()
 }
 
 class SketchCompileException(message: String) : Exception(message)
@@ -166,8 +178,10 @@ private data class SketchFunction(val name: String, val parameters: List<String>
 private data class SketchProgram(
     val globals: List<VarStmt>,
     val defines: Map<String, Any?>,
-    val functions: Map<String, SketchFunction>
+    val functions: Map<String, SketchFunction>,
+    val bitmaps: Map<String, IntArray>
 )
+private data class SketchBitmap(val bytes: IntArray)
 
 private class SketchParser(private val tokens: List<SketchToken>) {
     private var position = 0
@@ -184,7 +198,7 @@ private class SketchParser(private val tokens: List<SketchToken>) {
         "+" to 5, "-" to 5, "*" to 6, "/" to 6, "%" to 6
     )
 
-    fun parse(defines: Map<String, Any?>): SketchProgram {
+    fun parse(defines: Map<String, Any?>, bitmaps: Map<String, IntArray>): SketchProgram {
         while (!atEnd()) {
             if (match(";")) continue
             if (match("class") || match("struct") || match("enum")) {
@@ -199,7 +213,7 @@ private class SketchParser(private val tokens: List<SketchToken>) {
         }
         if (!functions.containsKey("setup")) throw SketchCompileException("Fungsi void setup() tidak ditemukan.")
         if (!functions.containsKey("loop")) throw SketchCompileException("Fungsi void loop() tidak ditemukan.")
-        return SketchProgram(globals, defines, functions)
+        return SketchProgram(globals, defines, functions, bitmaps)
     }
 
     private fun parseTopLevelDeclaration() {
@@ -471,12 +485,40 @@ object ArduinoSketchCompiler {
         if (source.length > 80_000) return SketchBuildResult(false, "Kode terlalu panjang (maksimum 80 KB).")
         return try {
             val defines = parseDefines(source)
-            val tokens = SketchTokenizer(source).tokenize()
-            val program = SketchParser(tokens).parse(defines)
+            val (parserSource, bitmaps) = extractBitmaps(source)
+            val tokens = SketchTokenizer(parserSource).tokenize()
+            val program = SketchParser(tokens).parse(defines, bitmaps)
             SketchBuildResult(true, "BUILD VIRTUAL BERHASIL • setup() dan loop() ditemukan.", program)
         } catch (e: Exception) {
             SketchBuildResult(false, e.message ?: "Kesalahan sintaks tidak diketahui.")
         }
+    }
+
+    private fun extractBitmaps(source: String): Pair<String, Map<String, IntArray>> {
+        val bitmaps = linkedMapOf<String, IntArray>()
+        val declaration = Regex(
+            """(?s)(?:static\s+)?(?:const\s+)?(?:unsigned\s+char|uint8_t|byte|char)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*\d*\s*]\s*(?:PROGMEM\s*)?=\s*\{([^}]*)}\s*;"""
+        )
+        val clean = declaration.replace(source) { match ->
+            val name = match.groupValues[1]
+            val contents = match.groupValues[2]
+                .replace(Regex("""(?s)/\*.*?\*/|//[^\r\n]*"""), "")
+            val values = contents.split(",").mapNotNull { token ->
+                val value = token.trim().replace(Regex("""[uUlL]+$"""), "")
+                if (value.isEmpty()) null else {
+                    val parsed = when {
+                        value.startsWith("0x", true) -> value.substring(2).toLongOrNull(16)
+                        value.startsWith("0b", true) -> value.substring(2).toLongOrNull(2)
+                        else -> value.toLongOrNull()
+                    } ?: throw SketchCompileException("Bitmap '$name' berisi byte yang tidak valid: $value")
+                    (parsed and 0xffL).toInt()
+                }
+            }.toIntArray()
+            if (values.isEmpty()) throw SketchCompileException("Bitmap '$name' tidak memiliki data.")
+            bitmaps[name] = values
+            match.value.map { if (it == '\n' || it == '\r') it else ' ' }.joinToString("")
+        }
+        return clean to bitmaps
     }
 
     private fun parseDefines(source: String): Map<String, Any?> {
@@ -511,6 +553,7 @@ private class SketchVirtualMachine(
 
     fun setup() {
         program.defines.forEach { (k, v) -> globals[k] = v }
+        program.bitmaps.forEach { (k, v) -> globals[k] = SketchBitmap(v) }
         program.globals.forEach { globals[it.name] = it.initial?.let { expr -> eval(expr) } ?: 0.0 }
         callFunction("setup", emptyList())
     }
@@ -648,6 +691,8 @@ private class SketchVirtualMachine(
             "Serial.begin" -> 0.0
             "Serial.print" -> { io.serial(text(a), false); 0.0 }
             "Serial.println" -> { io.serial(text(a), true); 0.0 }
+            "Wire.begin" -> 0.0
+            "yield" -> 0.0
             "servoWrite" -> { io.servoWrite(pin, number(b).toInt().coerceIn(0, 180)); 0.0 }
             "tone" -> { io.tone(pin, number(b).toInt()); 0.0 }
             "noTone" -> { io.tone(pin, 0); 0.0 }
@@ -667,6 +712,54 @@ private class SketchVirtualMachine(
             "String" -> text(a)
             "int", "long", "float", "double", "byte" -> number(a)
             else -> when {
+                name.startsWith("display.") -> {
+                    val method = name.substringAfter(".")
+                    when (method) {
+                        "begin" -> {
+                            val first = number(args.getOrNull(0) ?: 2.0).toInt()
+                            val second = number(args.getOrNull(1) ?: 0x3C).toInt()
+                            val customSize = args.size >= 3 && first in 32..128 && second in 16..64
+                            val width = if (customSize) first else 128
+                            val height = if (customSize) second else 64
+                            val address = if (customSize) number(args.getOrNull(2)).toInt()
+                                else if (args.size >= 2) second else 0x3C
+                            if (io.lcdBegin(width, height, address)) 1.0 else 0.0
+                        }
+                        "clearDisplay" -> { io.lcdClear(); 0.0 }
+                        "setTextSize" -> { io.lcdSetTextSize(number(a).toInt()); 0.0 }
+                        "setTextColor" -> {
+                            io.lcdSetTextColor(number(a).toInt(), args.getOrNull(1)?.let { number(it).toInt() })
+                            0.0
+                        }
+                        "setCursor" -> { io.lcdSetCursor(pin, number(b).toInt()); 0.0 }
+                        "print" -> { io.lcdPrint(text(a), false); 0.0 }
+                        "println" -> { io.lcdPrint(text(a), true); 0.0 }
+                        "drawPixel" -> { io.lcdDrawPixel(pin, number(b).toInt(), number(args.getOrNull(2)).toInt()); 0.0 }
+                        "drawLine" -> { io.lcdDrawLine(pin, number(b).toInt(), number(args.getOrNull(2)).toInt(),
+                            number(args.getOrNull(3)).toInt(), number(args.getOrNull(4)).toInt()); 0.0 }
+                        "drawRect", "fillRect" -> { io.lcdDrawRect(pin, number(b).toInt(),
+                            number(args.getOrNull(2)).toInt(), number(args.getOrNull(3)).toInt(),
+                            number(args.getOrNull(4)).toInt(), method == "fillRect"); 0.0 }
+                        "drawCircle", "fillCircle" -> { io.lcdDrawCircle(pin, number(b).toInt(),
+                            number(args.getOrNull(2)).toInt(), number(args.getOrNull(3)).toInt(),
+                            method == "fillCircle"); 0.0 }
+                        "drawFastHLine" -> { io.lcdDrawRect(pin, number(b).toInt(),
+                            number(args.getOrNull(2)).toInt(), 1, number(args.getOrNull(3)).toInt(), true); 0.0 }
+                        "drawFastVLine" -> { io.lcdDrawRect(pin, number(b).toInt(),
+                            1, number(args.getOrNull(2)).toInt(), number(args.getOrNull(3)).toInt(), true); 0.0 }
+                        "drawBitmap" -> {
+                            val bitmap = args.getOrNull(2) as? SketchBitmap
+                                ?: throw SketchRuntimeException("drawBitmap() memerlukan array byte PROGMEM yang dikenali.")
+                            io.lcdDrawBitmap(pin, number(b).toInt(), bitmap.bytes,
+                                number(args.getOrNull(3)).toInt(), number(args.getOrNull(4)).toInt(),
+                                number(args.getOrNull(5) ?: 1.0).toInt())
+                            0.0
+                        }
+                        "display" -> { io.lcdFlush(); 0.0 }
+                        "setTextWrap", "cp437", "dim" -> 0.0
+                        else -> throw SketchRuntimeException("API display.$method() belum didukung di simulator NOVAL.")
+                    }
+                }
                 name.endsWith(".attach") -> {
                     servoBindings[name.substringBefore(".")] = pin
                     0.0
@@ -709,9 +802,11 @@ private class SketchVirtualMachine(
         }
         if (globals.containsKey(name)) return globals[name]
         return when (name) {
-            "HIGH", "true" -> 1.0
-            "LOW", "false" -> 0.0
-            "INPUT", "OUTPUT", "INPUT_PULLUP" -> name
+            "HIGH", "true", "WHITE", "SSD1306_WHITE" -> 1.0
+            "LOW", "false", "BLACK", "SSD1306_BLACK" -> 0.0
+            "SSD1306_INVERSE" -> 2.0
+            "SSD1306_SWITCHCAPVCC" -> 2.0
+            "INPUT", "OUTPUT", "INPUT_PULLUP", "INPUT_PULLDOWN" -> name
             "LED_BUILTIN" -> 2.0
             "A0" -> 36.0
             "A1" -> 39.0
@@ -784,6 +879,9 @@ object SketchRuntimeSession {
     private var buzzer = false
     private var oled1 = "NOVAL SIAP"
     private var oled2 = "Sketch belum dijalankan."
+    private var lcdDisplay = NovalLcdDisplay()
+    private var lcdBegun = false
+    private var lcdHasFrame = false
     private var distanceProvider: () -> Int = { 45 }
     private var buttonProvider: () -> Boolean = { false }
     private val logLines = ArrayDeque<String>()
@@ -836,12 +934,15 @@ object SketchRuntimeSession {
         buzzer = false
         oled1 = "SKETCH BERJALAN"
         oled2 = "Menunggu loop()..."
+        lcdDisplay = NovalLcdDisplay()
+        lcdBegun = false
+        lcdHasFrame = false
         logLines.clear()
         serialPending = ""
         startedAt = SystemClock.elapsedRealtime()
         vm = SketchVirtualMachine(program, createIo())
         preferences?.edit()
-            ?.putString("sketch_source", source)
+            ?.putString("sketch_compiled_source", source)
             ?.putBoolean("sketch_running", true)
             ?.apply()
         running = true
@@ -866,9 +967,12 @@ object SketchRuntimeSession {
 
     fun consoleText(): String = logLines.joinToString("\n")
 
-    fun loadSavedSource(context: Context): String =
-        context.getSharedPreferences("noval_3d_workspace", Context.MODE_PRIVATE)
-            .getString("sketch_source", DEFAULT_SKETCH) ?: DEFAULT_SKETCH
+    fun loadSavedSource(context: Context, tab: Int = 1): String {
+        val key = if (tab == 2) "sketch_source_2" else "sketch_source"
+        val fallback = if (tab == 2) "" else DEFAULT_SKETCH
+        return context.getSharedPreferences("noval_3d_workspace", Context.MODE_PRIVATE)
+            .getString(key, fallback) ?: fallback
+    }
 
     private fun createIo(): SketchHardwareIo = object : SketchHardwareIo {
         private fun requireValidGpio(pin: Int) {
@@ -1019,8 +1123,55 @@ object SketchRuntimeSession {
         override fun oledPrint(line1: String, line2: String) {
             oled1 = line1.take(20)
             oled2 = line2.take(20)
+            lcdDisplay.clear()
+            lcdDisplay.setTextSize(1)
+            lcdDisplay.setTextColor(1, 0)
+            lcdDisplay.setCursor(0, 0)
+            lcdDisplay.print(line1, true)
+            lcdDisplay.setCursor(0, 16)
+            lcdDisplay.print(line2, false)
+            lcdBegun = true
+            lcdHasFrame = true
             appendLog("OLED: $oled1 | $oled2")
             publishState()
+        }
+
+        override fun lcdBegin(width: Int, height: Int, address: Int): Boolean {
+            if (address !in 0x08..0x77) throw SketchRuntimeException("Alamat I2C OLED tidak valid: 0x" + address.toString(16))
+            if (width != 128 || height != 64) throw SketchRuntimeException("Simulator OLED mendukung resolusi 128x64.")
+            lcdDisplay = NovalLcdDisplay(width, height)
+            lcdBegun = true
+            lcdHasFrame = false
+            appendLog("OLED SSD1306 siap: " + width + "x" + height + " @ 0x" + address.toString(16))
+            return true
+        }
+
+        override fun lcdClear() { lcdDisplay.clear() }
+        override fun lcdSetTextSize(size: Int) { lcdDisplay.setTextSize(size) }
+        override fun lcdSetTextColor(foreground: Int, background: Int?) {
+            lcdDisplay.setTextColor(foreground, background)
+        }
+        override fun lcdSetCursor(x: Int, y: Int) { lcdDisplay.setCursor(x, y) }
+        override fun lcdPrint(value: String, newline: Boolean) { lcdDisplay.print(value, newline) }
+        override fun lcdDrawPixel(x: Int, y: Int, color: Int) { lcdDisplay.drawPixel(x, y, color) }
+        override fun lcdDrawLine(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
+            lcdDisplay.drawLine(x0, y0, x1, y1, color)
+        }
+        override fun lcdDrawRect(x: Int, y: Int, width: Int, height: Int, color: Int, filled: Boolean) {
+            lcdDisplay.drawRect(x, y, width, height, color, filled)
+        }
+        override fun lcdDrawCircle(x: Int, y: Int, radius: Int, color: Int, filled: Boolean) {
+            lcdDisplay.drawCircle(x, y, radius, color, filled)
+        }
+        override fun lcdDrawBitmap(x: Int, y: Int, bytes: IntArray, width: Int, height: Int, color: Int) {
+            lcdDisplay.drawBitmap(x, y, bytes, width, height, color)
+        }
+        override fun lcdFlush() {
+            if (lcdBegun) {
+                lcdHasFrame = true
+                appendLog("OLED frame diperbarui (" + lcdDisplay.width + "x" + lcdDisplay.height + ").")
+                publishState()
+            }
         }
 
         override fun delayMillis(milliseconds: Long) {
@@ -1057,6 +1208,10 @@ object SketchRuntimeSession {
             .put("servo", servoAngle)
             .put("oled1", oled1)
             .put("oled2", oled2)
+            .put("lcdEnabled", lcdBegun && lcdHasFrame)
+            .put("lcdWidth", lcdDisplay.width)
+            .put("lcdHeight", lcdDisplay.height)
+            .put("lcdFrame", if (lcdBegun && lcdHasFrame) lcdDisplay.toBase64() else "")
             .put("gpio", JSONObject(pinValues.mapKeys { it.key.toString() }))
             .put("pwm", JSONObject(pwmValues.mapKeys { it.key.toString() }))
             .put("pinModes", JSONObject(pinModes.mapKeys { it.key.toString() }))

@@ -25,7 +25,9 @@ class ArduinoSketchActivity : Activity() {
     private lateinit var editor: EditText
     private lateinit var status: TextView
     private lateinit var console: TextView
+    private lateinit var lcdPreview: NovalLcdPreviewView
     private lateinit var runButton: Button
+    private var activeTab = 1
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("noval_3d_workspace", MODE_PRIVATE) }
     private val refreshConsole = object : Runnable {
@@ -33,6 +35,7 @@ class ArduinoSketchActivity : Activity() {
             if (!::console.isInitialized) return
             val output = prefs.getString("sketch_console", "") ?: ""
             console.text = if (output.isBlank()) "Serial Monitor siap. Tekan BUILD lalu RUN." else output
+            if (::lcdPreview.isInitialized) lcdPreview.refresh()
             if (::status.isInitialized) {
                 status.text = if (SketchRuntimeSession.isRunning()) {
                     "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
@@ -105,14 +108,25 @@ class ArduinoSketchActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(6), dp(4), dp(6), dp(4))
         }
+        actionRow.addView(makeButton("KODE 1") { switchCodeTab(1) }, lp())
+        actionRow.addView(makeButton("KODE 2") { switchCodeTab(2) }, lp())
         actionRow.addView(makeButton("CONTOH") {
+            prefs.edit().putString("sketch_source", SketchRuntimeSession.DEFAULT_SKETCH)
+                .putString("sketch_source_2", "").apply()
+            activeTab = 1
             editor.setText(SketchRuntimeSession.DEFAULT_SKETCH)
-            status.text = "Contoh sketch dimuat. Tekan BUILD untuk memeriksa."
-            saveSource()
+            status.text = "Contoh GPIO dimuat ke KODE 1."
+        }, lp())
+        actionRow.addView(makeButton("CONTOH LCD") {
+            prefs.edit().putString("sketch_source", LCD_SAMPLE_MAIN)
+                .putString("sketch_source_2", LCD_SAMPLE_BITMAP).apply()
+            activeTab = 1
+            editor.setText(LCD_SAMPLE_MAIN)
+            status.text = "Demo LCD dimuat: KODE 1 berisi program, KODE 2 berisi bitmap gambar."
         }, lp())
         actionRow.addView(makeButton("BUILD") {
             saveSource()
-            val result = SketchRuntimeSession.build(editor.text.toString())
+            val result = SketchRuntimeSession.build(combinedSource())
             status.text = result.message
             if (!result.success) appendConsole("BUILD ERROR: " + result.message)
             else appendConsole(result.message + " (bukan file firmware ESP32)")
@@ -121,7 +135,7 @@ class ArduinoSketchActivity : Activity() {
             saveSource()
             val result = SketchRuntimeSession.start(
                 this,
-                editor.text.toString(),
+                combinedSource(),
                 { prefs.getInt("distance_cm", 45) },
                 { prefs.getBoolean("hardware_button_pressed", false) }
             )
@@ -138,7 +152,7 @@ class ArduinoSketchActivity : Activity() {
         actionRow.addView(makeButton("WOKWI MCU") {
             saveSource()
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("NOVAL_Sketch.ino", editor.text.toString()))
+            clipboard.setPrimaryClip(ClipData.newPlainText("NOVAL_Sketch.ino", combinedSource()))
             status.text = "Kode disalin. Wokwi ESP32 dibuka; tempel kode di sketch.ino untuk compile dan simulasi MCU."
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wokwi.com/projects/new/esp32")))
@@ -150,7 +164,8 @@ class ArduinoSketchActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("NOVAL Virtual Arduino API")
                 .setMessage(
-                    "Struktur sketch: setup() dan loop().\n\n" +
+                    "Struktur sketch: KODE 1 + KODE 2 digabung menjadi satu sketch; gunakan satu setup() dan satu loop(). KODE 2 bisa berisi fungsi tambahan atau array gambar.\n\n" +
+                    "LCD OLED 128x64: Adafruit_SSD1306 display.begin(), clearDisplay(), setTextSize(), setTextColor(), setCursor(), print()/println(), drawPixel(), drawLine(), drawRect()/fillRect(), drawCircle()/fillCircle(), drawBitmap() dari array byte PROGMEM, lalu display.display().\n\n" +
                     "GPIO: pinMode(INPUT/INPUT_PULLUP/INPUT_PULLDOWN/OUTPUT), digitalWrite(), digitalRead().\n" +
                     "ADC/PWM: analogRead(), analogWrite(), ledcWrite(). ADC virtual dibaca dari nilai input pin; default 0. PWM 8-bit.\n" +
                     "Waktu/sensor: delay(), delayMicroseconds(), millis(), micros(), pulseIn(). HC-SR04 GPIO26 TRIG / GPIO34 ECHO memakai pulsa TRIG minimal 10 µs.\n" +
@@ -194,7 +209,14 @@ class ArduinoSketchActivity : Activity() {
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
         consoleScroll.addView(console, ViewGroup.LayoutParams(-1, -2))
-        root.addView(consoleScroll, LinearLayout.LayoutParams(-1, dp(100)))
+        lcdPreview = NovalLcdPreviewView(this)
+        val monitorRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.rgb(6, 13, 23))
+        }
+        monitorRow.addView(consoleScroll, LinearLayout.LayoutParams(0, dp(84), 1f))
+        monitorRow.addView(lcdPreview, LinearLayout.LayoutParams(dp(220), dp(84)))
+        root.addView(monitorRow, LinearLayout.LayoutParams(-1, dp(84)))
 
         status = TextView(this).apply {
             text = "Siap. BUILD memeriksa sintaks subset; RUN menjalankan sketch virtual."
@@ -224,9 +246,26 @@ class ArduinoSketchActivity : Activity() {
             setOnClickListener { action() }
         }
 
+    private fun sourceKey(tab: Int) = if (tab == 2) "sketch_source_2" else "sketch_source"
+
+    private fun switchCodeTab(tab: Int) {
+        if (tab == activeTab || !::editor.isInitialized) return
+        saveSource()
+        activeTab = tab
+        editor.setText(SketchRuntimeSession.loadSavedSource(this, tab))
+        status.text = "Mengedit KODE $tab. BUILD/RUN menggabungkan kedua tab."
+    }
+
+    private fun combinedSource(): String {
+        saveSource()
+        val first = prefs.getString("sketch_source", SketchRuntimeSession.DEFAULT_SKETCH) ?: ""
+        val second = prefs.getString("sketch_source_2", "") ?: ""
+        return listOf(first, second).filter { it.isNotBlank() }.joinToString("\n\n")
+    }
+
     private fun saveSource() {
         if (::editor.isInitialized) {
-            prefs.edit().putString("sketch_source", editor.text.toString()).apply()
+            prefs.edit().putString(sourceKey(activeTab), editor.text.toString()).apply()
         }
     }
 
@@ -256,7 +295,7 @@ class ArduinoSketchActivity : Activity() {
         val uri: Uri = data?.data ?: return
         try {
             contentResolver.openOutputStream(uri)?.use { stream ->
-                stream.write(editor.text.toString().toByteArray(Charsets.UTF_8))
+                stream.write(combinedSource().toByteArray(Charsets.UTF_8))
             } ?: throw IOException("Tidak dapat membuka file tujuan.")
             status.text = "File .ino berhasil diekspor. File ini dapat dibuka di toolchain Arduino yang mendukung ESP32."
         } catch (e: Exception) {
@@ -279,5 +318,44 @@ class ArduinoSketchActivity : Activity() {
 
     companion object {
         private const val REQUEST_EXPORT = 4127
+        private const val LCD_SAMPLE_MAIN = """#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) return;
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 0);
+  display.println("NOVAL ROBOT LAB");
+  display.drawLine(0, 10, 127, 10, SSD1306_WHITE);
+  display.drawBitmap(8, 22, novalLogo, 16, 16, SSD1306_WHITE);
+  display.drawRect(34, 20, 88, 21, SSD1306_WHITE);
+  display.setCursor(39, 27);
+  display.print("LCD REAL");
+  display.drawCircle(18, 52, 7, SSD1306_WHITE);
+  display.fillCircle(18, 52, 2, SSD1306_WHITE);
+  display.setCursor(36, 48);
+  display.print("KODE 1 + 2");
+  display.display();
+}
+
+void loop() {
+  delay(250);
+}"""
+        private const val LCD_SAMPLE_BITMAP = """// KODE 2: gambar bitmap 16x16, format Adafruit_GFX MSB-first.
+const unsigned char novalLogo[] PROGMEM = {
+  0x00,0x00, 0x06,0x60, 0x1F,0xF8, 0x3F,0xFC,
+  0x7F,0xFE, 0x7F,0xFE, 0x7F,0xFE, 0x3F,0xFC,
+  0x1F,0xF8, 0x0F,0xF0, 0x07,0xE0, 0x03,0xC0,
+  0x01,0x80, 0x00,0x00, 0x00,0x00, 0x00,0x00
+};"""
     }
 }

@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.2.2
+## Current development stage: 1.3.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -20,6 +20,14 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
 
 ## NOVAL SKETCH IDE — coding dan virtual run
+
+### LCD OLED grafis dan dua tab kode (versi 1.3.0)
+
+Editor memiliki **KODE 1** dan **KODE 2**. BUILD/RUN menggabungkan keduanya sebagai satu sketch; gunakan satu fungsi `setup()` dan satu `loop()` pada keseluruhan proyek. KODE 2 cocok untuk fungsi pembantu, deklarasi, dan data gambar. Tombol **CONTOH LCD** memuat sketch utama di KODE 1 dan bitmap gambar di KODE 2.
+
+Simulator native menyediakan framebuffer monokrom SSD1306 128×64. API grafis yang dimodelkan meliputi `display.begin()`, `clearDisplay()`, `setTextSize()`, `setTextColor()`, `setCursor()`, `print()/println()`, `drawPixel()`, `drawLine()`, `drawRect()/fillRect()`, `drawCircle()/fillCircle()`, `drawBitmap()`, dan `display.display()`. Deklarasi bitmap byte `const unsigned char name[] PROGMEM = {...}` atau `const uint8_t name[] PROGMEM = {...}` diparse sebagai gambar MSB-first. Frame hasil kode muncul pada pratinjau LCD editor dan piksel pada modul OLED 3D, hanya ketika modul ditempatkan dan wiring I²C serta dayanya benar.
+
+Mode ini adalah implementasi terbatas API grafis terpilih, bukan seluruh library Adafruit_GFX/SSD1306. Font pihak ketiga, XBM, array bitmap dinamis, sprite kompleks, I²C low-level, dan API yang belum dicantumkan belum didukung. Untuk compiler C++ dan library penuh gunakan Wokwi atau build firmware ESP32; native interpreter tidak mengeksekusi semua C++.
 
 Versi 1.2.0 meningkatkan editor sketch native. Buka **MEJA 3D → KODE**. Tulis atau ubah sketch, tekan **BUILD** untuk memeriksa grammar Arduino subset, lalu **RUN** untuk menjalankan setup() dan loop() pada virtual GPIO engine. **STOP** menghentikan loop dan mengembalikan output virtual ke LOW. Console menunjukkan Serial.print/println, konfigurasi pin, dan perubahan GPIO.
 

@@ -16,6 +16,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -368,6 +369,7 @@ private class Noval3DRenderer(
     private var buttonPressed = false
     private var oledLine1 = "NOVAL SIAP"
     private var oledLine2 = "Jarak: 45 cm"
+    private var oledFrameBytes = ByteArray(1024)
 
     init {
         distanceCm = preferences.getInt("distance_cm", 45).coerceIn(5, 200)
@@ -1251,9 +1253,13 @@ private class Noval3DRenderer(
         if (preferences.getBoolean("device_oled_connected", false)) {
             oledLine1 = json.optString("oled1", "NOVAL SIAP")
             oledLine2 = json.optString("oled2", "")
+            oledFrameBytes = runCatching {
+                Base64.decode(json.optString("lcdFrame", ""), Base64.DEFAULT).copyOf(1024)
+            }.getOrDefault(ByteArray(1024))
         } else {
             oledLine1 = "OLED BELUM TERHUBUNG"
             oledLine2 = "Periksa GPIO21/22 dan daya"
+            oledFrameBytes = ByteArray(1024)
         }
 
         if (simulationRunning) {
@@ -1393,12 +1399,27 @@ private class Noval3DRenderer(
                             if (simulationRunning) Color.rgb(19, 156, 166) else Color.rgb(21, 122, 133))
                         m.box(x, bodyY + 0.205f, z - 0.02f, width * 0.56f, 0.006f, 0.035f,
                             if (simulationRunning) Color.rgb(111, 255, 235) else Color.rgb(78, 225, 216))
-                        if (simulationRunning) {
-                            for (row in 0..3) for (col in 0..9) {
-                                if ((row * 7 + col * 3) % 4 != 0) {
-                                    m.box(x - 0.34f + col * 0.075f, bodyY + 0.216f,
-                                        z - 0.20f + row * 0.12f, 0.035f, 0.004f, 0.018f,
-                                        Color.rgb(78, 228, 220))
+                        if (simulationRunning && preferences.getBoolean("device_oled_connected", false)) {
+                            val screenWidth = width * 0.65f
+                            val screenDepth = depth * 0.56f
+                            val pixelWidth = screenWidth / 64f
+                            val pixelDepth = screenDepth / 32f
+                            fun isLit(px: Int, py: Int): Boolean {
+                                if (px !in 0..127 || py !in 0..63) return false
+                                val index = (py shr 3) * 128 + px
+                                return index < oledFrameBytes.size &&
+                                    (oledFrameBytes[index].toInt() and (1 shl (py and 7))) != 0
+                            }
+                            for (row in 0 until 32) for (col in 0 until 64) {
+                                val sx = col * 2
+                                val sy = row * 2
+                                if (isLit(sx, sy) || isLit(sx + 1, sy) ||
+                                    isLit(sx, sy + 1) || isLit(sx + 1, sy + 1)) {
+                                    val pixelX = x - screenWidth / 2f + (col + 0.5f) * pixelWidth
+                                    val pixelZ = z - screenDepth / 2f + (row + 0.5f) * pixelDepth
+                                    m.box(pixelX, bodyY + 0.216f, pixelZ,
+                                        pixelWidth * 0.78f, 0.004f, pixelDepth * 0.78f,
+                                        Color.rgb(78, 255, 224))
                                 }
                             }
                         }
