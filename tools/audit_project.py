@@ -447,7 +447,8 @@ def audit_android_and_docs() -> None:
                    "npnEntersActiveRegionWhenBaseCurrentLimitsCollectorCurrent",
                    "npnPwmReducesAverageLoadCurrentWhilePreservingPulsePeak",
                    "npnRejectsInvalidResistorsAndGain",
-                   "npnWithNoLoadVoltageRemainsOff"):
+                   "npnWithNoLoadVoltageRemainsOff",
+                   "semiconductorModelsRejectExtremeInputsBeforeOverflow"):
         require(marker in semiconductor_tests, f"Semiconductor JVM test missing: {marker}")
     for field in ("device_led_direct_peak_current_ma", "device_led_direct_average_current_ma",
                   "device_led_direct_forward_voltage_v", "device_led_direct_resistor_power_mw",
@@ -456,6 +457,8 @@ def audit_android_and_docs() -> None:
         require(field in scene3d, f"Electrical LED/NPN telemetry missing: {field}")
     for marker in ("LED GPIO25:", "NPN:", "Iavg", "Ic(avg)", "Vce"):
         require(marker in live_monitor, f"Live monitor missing nonlinear semiconductor telemetry: {marker}")
+    require("maxLines = 9" in sketch_ui and "dp(136)" in sketch_ui,
+            "Sketch IDE live monitor must fit all nine electrical diagnostics rows")
     require("MAX_DISTANCE_CM" in scene3d and "temperatureSlider" in scene3d
             and 'putFloat("air_temp_c"' in scene3d,
             "3D workbench must expose the 2–400 cm HC-SR04 distance and ambient temperature controls")
