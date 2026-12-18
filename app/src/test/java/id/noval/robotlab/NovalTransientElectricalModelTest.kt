@@ -150,6 +150,19 @@ class NovalTransientElectricalModelTest {
         val heavyCurrent = heavyLoad.branches["GPIO25_ROUT"]!!.currentMilliAmps!!
         assertTrue(heavyCurrent > NovalGpioElectricalModel.WARNING_CURRENT_MILLIAMPS)
         assertTrue(NovalGpioElectricalModel.exceedsWarningCurrent(heavyCurrent))
+
+        val sinkSource = NovalGpioElectricalModel.source(25, 0.0)!!
+        val sinkResistance = NovalGpioElectricalModel.seriesResistor(25, "SINK_PIN")!!
+        val sinkLoad = NovalElectricalModel.solveDcNetwork(
+            voltageSources = listOf(sinkSource, DcVoltageSource("VCC", 3.3, "3V3")),
+            resistors = listOf(
+                sinkResistance,
+                DcResistor("PULL_UP_LOAD", "VCC", "SINK_PIN", 100.0)
+            )
+        )
+        val sinkCurrent = sinkLoad.branches["GPIO25_ROUT"]!!.currentMilliAmps!!
+        assertTrue(sinkCurrent < 0.0)
+        assertTrue(NovalGpioElectricalModel.exceedsWarningCurrent(sinkCurrent))
         assertFalse(NovalGpioElectricalModel.exceedsWarningCurrent(null))
         assertFalse(NovalGpioElectricalModel.exceedsWarningCurrent(Double.NaN))
     }
