@@ -931,11 +931,11 @@ private class Noval3DRenderer(
             }
         }
 
+        // A loose R3/R4 may be used as a general-purpose resistor in an RC
+        // exercise. Only a placed/wired LED or NPN makes its driver branch mandatory.
         val ledRequested = parts.any { it.kind == PartKind.LED && it.placed } ||
-            parts.any { it.kind == PartKind.R3 && it.placed } ||
             wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
         val npnRequested = parts.any { it.kind == PartKind.NPN && it.placed } ||
-            parts.any { it.kind == PartKind.R4 && it.placed } ||
             wires.any { it.from.startsWith("npn-") || it.to.startsWith("npn-") }
 
         if (ledRequested) {
