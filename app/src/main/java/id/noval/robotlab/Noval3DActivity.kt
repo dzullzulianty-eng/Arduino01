@@ -2,6 +2,7 @@ package id.noval.robotlab
 
 import android.app.Activity
 import android.graphics.Color
+import android.content.Intent
 import android.content.SharedPreferences
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
@@ -199,6 +200,7 @@ class Noval3DActivity : Activity() {
             setPadding(dp(6), dp(3), dp(6), dp(3))
         }
         val controls = listOf(
+            "KODE" to { startActivity(Intent(this, ArduinoSketchActivity::class.java)) },
             "MODE KABEL" to { scene.toggleWireMode() },
             "PERIKSA" to { scene.checkCircuit() },
             "RUN DEMO" to { scene.runDemo() },
@@ -328,6 +330,7 @@ private class Noval3DRenderer(
     private val espX = -5.70f
 
     private var simulationRunning = false
+    private var appliedSketchRevision = -1L
     private var distanceCm = 45
     private var servoAngle = 0
     private var buzzerActive = false
@@ -336,7 +339,10 @@ private class Noval3DRenderer(
     private var oledLine1 = "NOVAL SIAP"
     private var oledLine2 = "Jarak: 45 cm"
 
-    init { loadState() }
+    init {
+        distanceCm = preferences.getInt("distance_cm", 45).coerceIn(5, 200)
+        loadState()
+    }
 
     @Synchronized fun select(kind: PartKind) {
         selectedKind = kind
@@ -369,14 +375,16 @@ private class Noval3DRenderer(
 
     @Synchronized fun setDistanceCm(value: Int) {
         distanceCm = value.coerceIn(5, 200)
+        preferences.edit().putInt("distance_cm", distanceCm).apply()
         oledLine2 = "Jarak: ${distanceCm} cm"
-        if (simulationRunning) updateOutputs()
+        if (simulationRunning && !preferences.getBoolean("sketch_running", false)) updateOutputs()
         dirty = true
     }
 
     @Synchronized fun toggleButton() {
-        if (!simulationRunning) {
-            report("Jalankan RUN DEMO setelah rangkaian lolos PERIKSA.")
+        val sketchActive = preferences.getBoolean("sketch_running", false)
+        if (!simulationRunning && !sketchActive) {
+            report("Jalankan RUN DEMO atau sketch pada tab KODE terlebih dahulu.")
             return
         }
         if (parts.none { it.kind == PartKind.BUTTON && it.placed }) {
@@ -384,7 +392,8 @@ private class Noval3DRenderer(
             return
         }
         buttonPressed = !buttonPressed
-        updateOutputs()
+        preferences.edit().putBoolean("hardware_button_pressed", buttonPressed).apply()
+        if (!sketchActive) updateOutputs()
         report(if (buttonPressed) "Tombol virtual ditekan: GPIO33 LOW." else "Tombol dilepas: GPIO33 HIGH.")
     }
 
@@ -1032,6 +1041,7 @@ private class Noval3DRenderer(
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val snapshot = synchronized(this) {
+            syncSketchState()
             if (dirty || vertexBuffer == null) rebuildMesh()
             Pair(vertexBuffer, vertexCount)
         }
@@ -1077,6 +1087,22 @@ private class Noval3DRenderer(
         val eyeZ = horizontal * cos(yaw)
         Matrix.setLookAtM(view, 0, eyeX, eyeY, eyeZ, 0f, 0.10f, 0f, 0f, 1f, 0f)
         Matrix.perspectiveM(projection, 0, 39f, max(0.3f, currentAspect), 0.1f, 55f)
+    }
+
+    private fun syncSketchState() {
+        val revision = preferences.getLong("sketch_revision", 0L)
+        if (revision == appliedSketchRevision) return
+        appliedSketchRevision = revision
+        val json = runCatching {
+            JSONObject(preferences.getString("sketch_live_state", "{}") ?: "{}")
+        }.getOrNull() ?: return
+        simulationRunning = json.optBoolean("running", false)
+        ledActive = json.optBoolean("led", false)
+        buzzerActive = json.optBoolean("buzzer", false)
+        servoAngle = json.optInt("servo", 0).coerceIn(0, 180)
+        oledLine1 = json.optString("oled1", "NOVAL SIAP")
+        oledLine2 = json.optString("oled2", "")
+        dirty = true
     }
 
     private fun rebuildMesh() {

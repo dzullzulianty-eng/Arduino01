@@ -181,8 +181,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 10' in gradle and 'versionName = "0.9.0"' in gradle,
-            "Android project version should be 0.9.0")
+    require('versionCode = 11' in gradle and 'versionName = "1.0.0"' in gradle,
+            "Android project version should be 1.0.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -229,10 +229,25 @@ def audit_android_and_docs() -> None:
             "3D placement/wiring persistence is missing")
     require("runDemo()" in scene3d and "updateOutputs()" in scene3d and "servoAngle" in scene3d,
             "Interactive 3D component simulation behavior is missing")
+    sketch_engine = read("app/src/main/java/id/noval/robotlab/ArduinoSketchEngine.kt")
+    sketch_ui = read("app/src/main/java/id/noval/robotlab/ArduinoSketchActivity.kt")
+    require(".ArduinoSketchActivity" in manifest and "SketchRuntimeSession" in sketch_ui,
+            "Native Arduino sketch IDE activity is missing")
+    for api in ("fun setup()", "fun loopOnce()", "digitalWrite", "digitalRead", "pulseIn",
+                "Serial.println", "servoWrite", "delayMicroseconds", "ForStmt", "IfStmt"):
+        require(api in sketch_engine, f"Sketch runtime API/grammar missing: {api}")
+    require("syncSketchState()" in scene3d and "sketch_revision" in scene3d,
+            "3D view does not consume live sketch I/O")
+    require("ACTION_CREATE_DOCUMENT" in sketch_ui and "NOVAL_Sketch.ino" in sketch_ui,
+            "Sketch source .ino export is missing")
+    require("Virtual Arduino" in sketch_ui and "not an Xtensa compiler" in sketch_engine,
+            "Virtual runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 0.9.0" in readme,
+    require("Current development stage: 1.0.0" in readme,
             "README version mismatch")
+    require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
+            "README must document sketch editor/runtime workflow")
     require("Kabel jumper 3D" in readme and "Pemeriksaan 3D menguji" in readme,
             "README must document 3D cable and circuit checks")
     require("Meja kerja 3D" in readme and "collision" in readme.lower(),

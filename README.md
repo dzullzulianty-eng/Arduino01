@@ -2,12 +2,13 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 0.9.0
+## Current development stage: 1.0.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
 - Native OpenGL ES 2.0 3D workbench with orbit/zoom camera, component models, breadboard-hole snapping, rotation, and footprint collision rejection.
 - Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
+- Native NOVAL Sketch IDE with Arduino-subset BUILD/RUN, Serial Monitor, live GPIO-to-3D output state, and .ino source export.
 - 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, and four-pin tactile pushbutton.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
@@ -17,6 +18,20 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## NOVAL SKETCH IDE — coding dan virtual run
+
+Versi 1.0.0 menambahkan editor sketch native. Buka **MEJA 3D → KODE**. Tulis atau ubah sketch, tekan **BUILD** untuk memeriksa grammar Arduino subset, lalu **RUN** untuk menjalankan fungsi setup() dan loop() pada virtual board. **STOP** menghentikan loop. Console menunjukkan output Serial.print/println dan perubahan GPIO. Keluaran GPIO25/GPIO27, GPIO23, dan Servo GPIO18 disinkronkan ke tampilan 3D; slider jarak menjadi input pulseIn(ECHO).
+
+Subset yang didukung: deklarasi variabel dasar, konstanta dan #define sederhana; fungsi setup/loop dan fungsi pengguna sederhana; if/else, while, for dasar, return, break; operator aritmetika/logika/perbandingan, ternary, ++/--; pinMode, digitalWrite/Read, analogWrite/Read, delay, delayMicroseconds, millis/micros, pulseIn, map, constrain, min/max/abs/sqrt; Serial.begin/print/println; dukungan terbatas untuk objek ESP32Servo melalui attach(pin) dan write(angle). API khusus NOVAL: servoWrite, tone, oledPrint.
+
+Tombol **EKSPOR .INO** menyimpan kode sebagai sumber Arduino standar agar dapat dibuka pada toolchain Arduino/ESP32 yang sesuai. Contoh bawaan memakai library ESP32Servo; library ini perlu tersedia ketika membangun firmware fisik.
+
+### Mode virtual dan perangkat fisik berbeda
+
+BUILD/RUN dalam aplikasi menggunakan interpreter subset yang berjalan di Android. Interpreter menjalankan bagian kode yang didukung dan menggerakkan model GPIO/komponen NOVAL. Ia **tidak** menghasilkan firmware .bin, bukan compiler Xtensa/ESP-IDF/Arduino Core, dan tidak mengunggah sketch ke ESP32. Pointer, template, class kompleks, interrupt, task FreeRTOS, serta sebagian besar library pihak ketiga belum didukung.
+
+Untuk menjalankan firmware sungguhan, ekspor file .ino lalu kompilasi dan unggah ke ESP32 dengan toolchain yang mendukung board tersebut. Integrasi USB OTG/serial flash langsung dari NOVAL belum tersedia; hal itu memerlukan driver USB-UART, protokol bootloader ESP32, deteksi chip, reset/boot dan validasi firmware. Keberhasilan RUN virtual tidak berarti firmware sudah terpasang di board fisik.
 
 ## Kabel jumper 3D dan pemeriksaan rangkaian
 

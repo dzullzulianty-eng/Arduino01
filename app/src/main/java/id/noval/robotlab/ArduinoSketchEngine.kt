@@ -1,0 +1,1005 @@
+package id.noval.robotlab
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import org.json.JSONObject
+import java.util.ArrayDeque
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * NOVAL's native Arduino-like sketch runner.
+ *
+ * It parses and runs a deliberately documented Arduino C++ subset. It is not
+ * an Xtensa compiler, ESP-IDF, or a binary emulator.
+ */
+interface SketchHardwareIo {
+    fun pinMode(pin: Int, mode: String)
+    fun digitalWrite(pin: Int, value: Int)
+    fun digitalRead(pin: Int): Int
+    fun analogWrite(pin: Int, value: Int)
+    fun analogRead(pin: Int): Int
+    fun pulseIn(pin: Int, state: Int, timeoutMicros: Long): Long
+    fun serial(text: String, newline: Boolean)
+    fun servoWrite(pin: Int, angle: Int)
+    fun tone(pin: Int, frequency: Int)
+    fun oledPrint(line1: String, line2: String)
+}
+
+class SketchCompileException(message: String) : Exception(message)
+class SketchRuntimeException(message: String) : Exception(message)
+
+private data class SketchToken(val text: String, val line: Int)
+
+private class SketchTokenizer(private val source: String) {
+    private var index = 0
+    private var line = 1
+    private val tokens = mutableListOf<SketchToken>()
+    private val operators = listOf("==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=")
+
+    fun tokenize(): List<SketchToken> {
+        while (index < source.length) {
+            val ch = source[index]
+            when {
+                ch == '\n' -> { line++; index++ }
+                ch.isWhitespace() -> index++
+                ch == '#' -> skipDirective()
+                ch == '/' && peek(1) == '/' -> skipLineComment()
+                ch == '/' && peek(1) == '*' -> skipBlockComment()
+                ch.isLetter() || ch == '_' -> readIdentifier()
+                ch.isDigit() -> readNumber()
+                ch == '"' || ch == '\'' -> readString(ch)
+                else -> readSymbol()
+            }
+        }
+        tokens.add(SketchToken("<eof>", line))
+        return tokens
+    }
+
+    private fun peek(offset: Int): Char = source.getOrNull(index + offset) ?: '\u0000'
+
+    private fun skipDirective() {
+        while (index < source.length && source[index] != '\n') index++
+    }
+
+    private fun skipLineComment() {
+        while (index < source.length && source[index] != '\n') index++
+    }
+
+    private fun skipBlockComment() {
+        index += 2
+        while (index < source.length) {
+            if (source[index] == '\n') line++
+            if (source[index] == '*' && peek(1) == '/') {
+                index += 2
+                return
+            }
+            index++
+        }
+    }
+
+    private fun readIdentifier() {
+        val start = index
+        while (index < source.length && (source[index].isLetterOrDigit() || source[index] == '_')) index++
+        tokens.add(SketchToken(source.substring(start, index), line))
+    }
+
+    private fun readNumber() {
+        val start = index
+        if (source[index] == '0' && (peek(1) == 'x' || peek(1) == 'X')) {
+            index += 2
+            while (index < source.length && (source[index].isDigit() || source[index].lowercaseChar() in 'a'..'f')) index++
+        } else {
+            while (index < source.length && (source[index].isDigit() || source[index] == '.')) index++
+        }
+        while (index < source.length && source[index].lowercaseChar() in listOf('u', 'l', 'f')) index++
+        tokens.add(SketchToken(source.substring(start, index), line))
+    }
+
+    private fun readString(quote: Char) {
+        val startLine = line
+        index++
+        val out = StringBuilder()
+        while (index < source.length && source[index] != quote) {
+            val ch = source[index++]
+            if (ch == '\n') line++
+            if (ch == '\\' && index < source.length) {
+                val escaped = source[index++]
+                out.append(when (escaped) {
+                    'n' -> '\n'
+                    'r' -> '\r'
+                    't' -> '\t'
+                    '\\' -> '\\'
+                    '"' -> '"'
+                    '\'' -> '\''
+                    else -> escaped
+                })
+            } else {
+                out.append(ch)
+            }
+        }
+        if (index >= source.length) throw SketchCompileException("String/karakter belum ditutup pada baris $startLine.")
+        index++
+        tokens.add(SketchToken(if (quote == '"') "\u0001${out}" else "\u0002${out}", startLine))
+    }
+
+    private fun readSymbol() {
+        val op = operators.firstOrNull { source.startsWith(it, index) }
+        if (op != null) {
+            tokens.add(SketchToken(op, line))
+            index += op.length
+        } else {
+            tokens.add(SketchToken(source[index].toString(), line))
+            index++
+        }
+    }
+}
+
+private sealed class SketchExpr
+private data class LiteralExpr(val value: Any?) : SketchExpr()
+private data class NameExpr(val name: String) : SketchExpr()
+private data class UnaryExpr(val op: String, val value: SketchExpr) : SketchExpr()
+private data class BinaryExpr(val left: SketchExpr, val op: String, val right: SketchExpr) : SketchExpr()
+private data class TernaryExpr(val condition: SketchExpr, val yes: SketchExpr, val no: SketchExpr) : SketchExpr()
+private data class CallExpr(val name: String, val args: List<SketchExpr>) : SketchExpr()
+private data class PostfixExpr(val name: String, val op: String) : SketchExpr()
+
+private sealed class SketchStmt
+private data class BlockStmt(val statements: List<SketchStmt>) : SketchStmt()
+private data class VarStmt(val name: String, val initial: SketchExpr?) : SketchStmt()
+private data class AssignStmt(val name: String, val op: String, val value: SketchExpr) : SketchStmt()
+private data class ExprStmt(val expression: SketchExpr) : SketchStmt()
+private data class IfStmt(val condition: SketchExpr, val yes: SketchStmt, val no: SketchStmt?) : SketchStmt()
+private data class WhileStmt(val condition: SketchExpr, val body: SketchStmt) : SketchStmt()
+private data class ForStmt(val init: SketchStmt?, val condition: SketchExpr?, val update: SketchStmt?, val body: SketchStmt) : SketchStmt()
+private data class ReturnStmt(val expression: SketchExpr?) : SketchStmt()
+private object BreakStmt : SketchStmt()
+
+private data class SketchFunction(val name: String, val parameters: List<String>, val body: BlockStmt)
+private data class SketchProgram(
+    val globals: List<VarStmt>,
+    val defines: Map<String, Any?>,
+    val functions: Map<String, SketchFunction>
+)
+
+private class SketchParser(private val tokens: List<SketchToken>) {
+    private var position = 0
+    private val globals = mutableListOf<VarStmt>()
+    private val functions = linkedMapOf<String, SketchFunction>()
+    private val primitiveTypes = setOf(
+        "void", "int", "long", "short", "float", "double", "bool", "boolean",
+        "byte", "char", "String", "uint8_t", "uint16_t", "uint32_t", "size_t"
+    )
+    private val qualifiers = setOf("const", "volatile", "static", "unsigned", "signed", "PROGMEM")
+    private val precedence = mapOf(
+        "||" to 1, "&&" to 2, "==" to 3, "!=" to 3,
+        "<" to 4, ">" to 4, "<=" to 4, ">=" to 4,
+        "+" to 5, "-" to 5, "*" to 6, "/" to 6, "%" to 6
+    )
+
+    fun parse(defines: Map<String, Any?>): SketchProgram {
+        while (!atEnd()) {
+            if (match(";")) continue
+            if (match("class") || match("struct") || match("enum")) {
+                skipUnknownTopLevel()
+                continue
+            }
+            if (isTypeStart()) {
+                parseTopLevelDeclaration()
+            } else {
+                skipUnknownTopLevel()
+            }
+        }
+        if (!functions.containsKey("setup")) throw SketchCompileException("Fungsi void setup() tidak ditemukan.")
+        if (!functions.containsKey("loop")) throw SketchCompileException("Fungsi void loop() tidak ditemukan.")
+        return SketchProgram(globals, defines, functions)
+    }
+
+    private fun parseTopLevelDeclaration() {
+        while (peekText() in qualifiers) advance()
+        if (peekText() !in primitiveTypes) {
+            skipUntilTopLevelBoundary()
+            return
+        }
+        advance() // return or variable type
+        while (peekText() == "long" || peekText() == "int") advance() // unsigned long, long long
+        if (!isIdentifier(peekText())) {
+            skipUntilTopLevelBoundary()
+            return
+        }
+        val name = advance().text
+        if (match("(")) {
+            val params = mutableListOf<String>()
+            while (!atEnd() && !check(")")) {
+                while (peekText() in qualifiers || peekText() in primitiveTypes) advance()
+                if (isIdentifier(peekText())) params.add(advance().text) else advance()
+                if (!match(",")) break
+            }
+            expect(")")
+            if (check("{")) {
+                val body = parseBlock()
+                functions[name] = SketchFunction(name, params, body)
+            } else {
+                skipUntilTopLevelBoundary()
+            }
+            return
+        }
+        if (match("[")) {
+            while (!atEnd() && !match("]")) advance()
+        }
+        val initial = if (match("=")) parseExpression() else null
+        globals.add(VarStmt(name, initial))
+        while (match(",")) {
+            if (!isIdentifier(peekText())) throw error("Nama variabel setelah koma diharapkan.")
+            val nextName = advance().text
+            val nextInitial = if (match("=")) parseExpression() else null
+            globals.add(VarStmt(nextName, nextInitial))
+        }
+        expect(";")
+    }
+
+    private fun parseBlock(): BlockStmt {
+        expect("{")
+        val statements = mutableListOf<SketchStmt>()
+        while (!atEnd() && !check("}")) statements.add(parseStatement())
+        expect("}")
+        return BlockStmt(statements)
+    }
+
+    private fun parseStatement(): SketchStmt {
+        if (match(";")) return BlockStmt(emptyList())
+        if (check("{")) return parseBlock()
+        if (match("if")) {
+            expect("(")
+            val condition = parseExpression()
+            expect(")")
+            val yes = parseStatement()
+            val no = if (match("else")) parseStatement() else null
+            return IfStmt(condition, yes, no)
+        }
+        if (match("while")) {
+            expect("(")
+            val condition = parseExpression()
+            expect(")")
+            return WhileStmt(condition, parseStatement())
+        }
+        if (match("for")) return parseFor()
+        if (match("return")) {
+            val value = if (check(";")) null else parseExpression()
+            expect(";")
+            return ReturnStmt(value)
+        }
+        if (match("break")) {
+            expect(";")
+            return BreakStmt
+        }
+        if (isTypeStart()) return parseVariableStatement()
+        return parseSimpleStatement(true)
+    }
+
+    private fun parseFor(): SketchStmt {
+        expect("(")
+        val init = if (check(";")) {
+            advance()
+            null
+        } else if (isTypeStart()) {
+            parseVariableStatement()
+        } else {
+            parseSimpleStatement(true)
+        }
+        val condition = if (check(";")) null else parseExpression()
+        expect(";")
+        val update = if (check(")")) null else parseSimpleStatement(false)
+        expect(")")
+        return ForStmt(init, condition, update, parseStatement())
+    }
+
+    private fun parseVariableStatement(): SketchStmt {
+        while (peekText() in qualifiers) advance()
+        if (peekText() in primitiveTypes) advance()
+        while (peekText() == "long" || peekText() == "int") advance()
+        if (!isIdentifier(peekText())) throw error("Tipe data harus diikuti nama variabel.")
+        val name = advance().text
+        if (match("[")) {
+            while (!atEnd() && !match("]")) advance()
+        }
+        val initial = if (match("=")) parseExpression() else null
+        if (match(",")) throw error("Deklarasi beberapa variabel dalam satu baris belum didukung; pisahkan menjadi beberapa baris.")
+        expect(";")
+        return VarStmt(name, initial)
+    }
+
+    private fun parseSimpleStatement(withSemicolon: Boolean): SketchStmt {
+        if (isIdentifier(peekText()) && peekText(1) in listOf("=", "+=", "-=", "*=", "/=", "%=")) {
+            val name = advance().text
+            val op = advance().text
+            val value = parseExpression()
+            if (withSemicolon) expect(";")
+            return AssignStmt(name, op, value)
+        }
+        val expression = parseExpression()
+        if (withSemicolon) expect(";")
+        return ExprStmt(expression)
+    }
+
+    private fun parseExpression(minPrecedence: Int = 0): SketchExpr {
+        var left = parseUnary()
+        while (true) {
+            val op = peekText()
+            if (op == "?" && minPrecedence <= 0) {
+                advance()
+                val yes = parseExpression()
+                expect(":")
+                val no = parseExpression()
+                left = TernaryExpr(left, yes, no)
+                continue
+            }
+            val p = precedence[op] ?: break
+            if (p < minPrecedence) break
+            advance()
+            val right = parseExpression(p + 1)
+            left = BinaryExpr(left, op, right)
+        }
+        return left
+    }
+
+    private fun parseUnary(): SketchExpr {
+        if (peekText() in listOf("!", "-", "+", "~")) {
+            val op = advance().text
+            return UnaryExpr(op, parseUnary())
+        }
+        var expression = parsePrimary()
+        if (peekText() in listOf("++", "--") && expression is NameExpr) {
+            expression = PostfixExpr(expression.name, advance().text)
+        }
+        return expression
+    }
+
+    private fun parsePrimary(): SketchExpr {
+        val token = peekText()
+        if (match("(")) {
+            if (peekText() in primitiveTypes) {
+                advance()
+                expect(")")
+                return parseUnary()
+            }
+            val expression = parseExpression()
+            expect(")")
+            return expression
+        }
+        if (token.startsWith("\u0001")) {
+            advance()
+            return LiteralExpr(token.removePrefix("\u0001"))
+        }
+        if (token.startsWith("\u0002")) {
+            advance()
+            return LiteralExpr(token.removePrefix("\u0002").firstOrNull()?.code?.toDouble() ?: 0.0)
+        }
+        if (token == "true" || token == "false") {
+            advance()
+            return LiteralExpr(token == "true")
+        }
+        if (token == "<eof>") throw error("Ekspresi tidak lengkap.")
+        if (token.firstOrNull()?.isDigit() == true) {
+            advance()
+            val clean = token.trimEnd('u', 'U', 'l', 'L', 'f', 'F')
+            val value = if (clean.startsWith("0x", true)) clean.substring(2).toLongOrNull(16)?.toDouble()
+                else clean.toDoubleOrNull()
+            return LiteralExpr(value ?: throw error("Angka tidak valid: $token"))
+        }
+        if (isIdentifier(token)) {
+            var name = advance().text
+            while (match(".")) {
+                if (!isIdentifier(peekText())) throw error("Nama setelah titik tidak valid.")
+                name += "." + advance().text
+            }
+            if (match("(")) {
+                val args = mutableListOf<SketchExpr>()
+                if (!check(")")) {
+                    do { args.add(parseExpression()) } while (match(","))
+                }
+                expect(")")
+                return CallExpr(name, args)
+            }
+            return NameExpr(name)
+        }
+        throw error("Token tidak didukung: '$token'.")
+    }
+
+    private fun skipUnknownTopLevel() {
+        var braces = 0
+        while (!atEnd()) {
+            val t = advance().text
+            if (t == "{") braces++
+            if (t == "}") {
+                braces--
+                if (braces <= 0) {
+                    match(";")
+                    return
+                }
+            }
+            if (t == ";" && braces == 0) return
+        }
+    }
+
+    private fun skipUntilTopLevelBoundary() {
+        while (!atEnd() && !check(";") && !check("{")) advance()
+        if (check("{")) {
+            skipUnknownTopLevel()
+        } else {
+            match(";")
+        }
+    }
+
+    private fun isTypeStart(): Boolean = peekText() in primitiveTypes || peekText() in qualifiers
+    private fun isIdentifier(value: String): Boolean =
+        value.isNotEmpty() && (value[0].isLetter() || value[0] == '_') && !value.startsWith("\u0001") && !value.startsWith("\u0002")
+    private fun peekText(offset: Int = 0): String = tokens.getOrNull(position + offset)?.text ?: "<eof>"
+    private fun check(value: String): Boolean = peekText() == value
+    private fun match(value: String): Boolean {
+        if (!check(value)) return false
+        position++
+        return true
+    }
+    private fun expect(value: String) {
+        if (!match(value)) throw error("Diharapkan '$value', ditemukan '${peekText()}'.")
+    }
+    private fun advance(): SketchToken = tokens[position++]
+    private fun atEnd(): Boolean = check("<eof>")
+    private fun error(message: String): SketchCompileException {
+        val token = tokens.getOrNull(position)
+        return SketchCompileException("Baris ${token?.line ?: 1}: $message")
+    }
+}
+
+data class SketchBuildResult(
+    val success: Boolean,
+    val message: String,
+    internal val program: Any? = null
+)
+
+object ArduinoSketchCompiler {
+    fun build(source: String): SketchBuildResult {
+        if (source.isBlank()) return SketchBuildResult(false, "Sketch masih kosong.")
+        if (source.length > 80_000) return SketchBuildResult(false, "Kode terlalu panjang (maksimum 80 KB).")
+        return try {
+            val defines = parseDefines(source)
+            val tokens = SketchTokenizer(source).tokenize()
+            val program = SketchParser(tokens).parse(defines)
+            SketchBuildResult(true, "BUILD VIRTUAL BERHASIL • setup() dan loop() ditemukan.", program)
+        } catch (e: Exception) {
+            SketchBuildResult(false, e.message ?: "Kesalahan sintaks tidak diketahui.")
+        }
+    }
+
+    private fun parseDefines(source: String): Map<String, Any?> {
+        val result = linkedMapOf<String, Any?>()
+        Regex("(?m)^\\s*#define\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+([^\\r\\n]+)").findAll(source).forEach { match ->
+            val raw = match.groupValues[2].trim()
+            result[match.groupValues[1]] = raw.trimEnd('u', 'U', 'l', 'L', 'f', 'F').toDoubleOrNull()
+                ?: raw.removeSurrounding("\"")
+        }
+        return result
+    }
+
+    fun start(
+        context: Context,
+        source: String,
+        distanceProvider: () -> Int,
+        buttonProvider: () -> Boolean
+    ): SketchBuildResult = SketchRuntimeSession.start(context, source, distanceProvider, buttonProvider)
+}
+
+private class SketchVirtualMachine(
+    private val program: SketchProgram,
+    private val io: SketchHardwareIo,
+    private val clock: () -> Long
+) {
+    private val globals = mutableMapOf<String, Any?>()
+    private val scopes = ArrayDeque<MutableMap<String, Any?>>()
+    private var loopDelayMs = 0L
+    private var instructions = 0
+    private var callDepth = 0
+    private val servoBindings = mutableMapOf<String, Int>()
+    private val maxInstructions = 30_000
+
+    fun setup() {
+        program.defines.forEach { (k, v) -> globals[k] = v }
+        program.globals.forEach { globals[it.name] = it.initial?.let { expr -> eval(expr) } ?: 0.0 }
+        callFunction("setup", emptyList())
+    }
+
+    fun loopOnce(): Long {
+        loopDelayMs = 0L
+        instructions = 0
+        callFunction("loop", emptyList())
+        return loopDelayMs.coerceIn(0L, 5_000L)
+    }
+
+    private fun step() {
+        instructions++
+        if (instructions > maxInstructions) throw SketchRuntimeException("Loop terlalu berat. Tambahkan delay() agar simulasi tidak terkunci.")
+    }
+
+    private fun callFunction(name: String, arguments: List<Any?>): Any? {
+        val function = program.functions[name] ?: throw SketchRuntimeException("Fungsi '$name' tidak ditemukan.")
+        callDepth++
+        if (callDepth > 16) throw SketchRuntimeException("Pemanggilan fungsi terlalu dalam.")
+        val frame = mutableMapOf<String, Any?>()
+        function.parameters.forEachIndexed { index, param -> frame[param] = arguments.getOrNull(index) ?: 0.0 }
+        scopes.addLast(frame)
+        return try {
+            execute(function.body)
+            null
+        } catch (signal: ReturnSignal) {
+            signal.value
+        } finally {
+            scopes.removeLast()
+            callDepth--
+        }
+    }
+
+    private fun execute(statement: SketchStmt) {
+        step()
+        when (statement) {
+            is BlockStmt -> statement.statements.forEach { execute(it) }
+            is VarStmt -> define(statement.name, statement.initial?.let { eval(it) } ?: 0.0)
+            is AssignStmt -> {
+                val old = lookup(statement.name)
+                val right = eval(statement.value)
+                val value = when (statement.op) {
+                    "=" -> right
+                    "+=" -> add(old, right)
+                    "-=" -> number(old) - number(right)
+                    "*=" -> number(old) * number(right)
+                    "/=" -> if (number(right) == 0.0) 0.0 else number(old) / number(right)
+                    "%=" -> if (number(right) == 0.0) 0.0 else number(old) % number(right)
+                    else -> right
+                }
+                assign(statement.name, value)
+            }
+            is ExprStmt -> eval(statement.expression)
+            is IfStmt -> if (truth(eval(statement.condition))) execute(statement.yes) else statement.no?.let { execute(it) }
+            is WhileStmt -> {
+                var cycles = 0
+                while (truth(eval(statement.condition))) {
+                    if (++cycles > 2_000) throw SketchRuntimeException("while() melewati batas pengaman 2.000 iterasi per putaran.")
+                    try { execute(statement.body) } catch (_: BreakSignal) { break }
+                }
+            }
+            is ForStmt -> {
+                statement.init?.let { execute(it) }
+                var cycles = 0
+                while (statement.condition == null || truth(eval(statement.condition))) {
+                    if (++cycles > 2_000) throw SketchRuntimeException("for() melewati batas pengaman 2.000 iterasi per putaran.")
+                    try { execute(statement.body) } catch (_: BreakSignal) { break }
+                    statement.update?.let { execute(it) }
+                }
+            }
+            is ReturnStmt -> throw ReturnSignal(statement.expression?.let { eval(it) })
+            BreakStmt -> throw BreakSignal
+        }
+    }
+
+    private fun eval(expression: SketchExpr): Any? {
+        step()
+        return when (expression) {
+            is LiteralExpr -> expression.value
+            is NameExpr -> lookup(expression.name)
+            is UnaryExpr -> {
+                val v = eval(expression.value)
+                when (expression.op) {
+                    "!" -> !truth(v)
+                    "-" -> -number(v)
+                    "+" -> number(v)
+                    "~" -> number(v).toLong().inv().toDouble()
+                    else -> v
+                }
+            }
+            is BinaryExpr -> {
+                val left = eval(expression.left)
+                when (expression.op) {
+                    "&&" -> truth(left) && truth(eval(expression.right))
+                    "||" -> truth(left) || truth(eval(expression.right))
+                    else -> binary(left, expression.op, eval(expression.right))
+                }
+            }
+            is TernaryExpr -> if (truth(eval(expression.condition))) eval(expression.yes) else eval(expression.no)
+            is CallExpr -> call(expression.name, expression.args.map { eval(it) })
+            is PostfixExpr -> {
+                val old = number(lookup(expression.name))
+                assign(expression.name, old + if (expression.op == "++") 1.0 else -1.0)
+                old
+            }
+        }
+    }
+
+    private fun call(name: String, args: List<Any?>): Any? {
+        val a = args.getOrNull(0)
+        val b = args.getOrNull(1)
+        val pin = number(a).toInt()
+        return when (name) {
+            "pinMode" -> { io.pinMode(pin, text(b)); 0.0 }
+            "digitalWrite" -> { io.digitalWrite(pin, if (truth(b)) 1 else 0); 0.0 }
+            "digitalRead" -> io.digitalRead(pin).toDouble()
+            "analogWrite", "ledcWrite" -> { io.analogWrite(pin, number(b).toInt().coerceIn(0, 255)); 0.0 }
+            "analogRead" -> io.analogRead(pin).toDouble()
+            "pulseIn" -> io.pulseIn(pin, number(b).toInt(), number(args.getOrNull(2) ?: 1_000_000).toLong()).toDouble()
+            "delay" -> { loopDelayMs = (loopDelayMs + number(a).toLong().coerceAtLeast(0)).coerceAtMost(5_000); 0.0 }
+            "delayMicroseconds" -> { loopDelayMs = (loopDelayMs + number(a).toLong().coerceAtLeast(0) / 1_000).coerceAtMost(5_000); 0.0 }
+            "millis" -> clock().toDouble()
+            "micros" -> (clock() * 1_000L).toDouble()
+            "Serial.begin" -> 0.0
+            "Serial.print" -> { io.serial(text(a), false); 0.0 }
+            "Serial.println" -> { io.serial(text(a), true); 0.0 }
+            "servoWrite" -> { io.servoWrite(pin, number(b).toInt().coerceIn(0, 180)); 0.0 }
+            "tone" -> { io.tone(pin, number(b).toInt()); 0.0 }
+            "noTone" -> { io.tone(pin, 0); 0.0 }
+            "oledPrint" -> { io.oledPrint(text(a), text(b)); 0.0 }
+            "map" -> {
+                val x = number(args.getOrNull(0)); val inMin = number(args.getOrNull(1))
+                val inMax = number(args.getOrNull(2)); val outMin = number(args.getOrNull(3))
+                val outMax = number(args.getOrNull(4))
+                if (inMax == inMin) 0.0 else (x - inMin) * (outMax - outMin) / (inMax - inMin) + outMin
+            }
+            "constrain" -> number(a).coerceIn(number(b), number(args.getOrNull(2)))
+            "min" -> min(number(a), number(b))
+            "max" -> max(number(a), number(b))
+            "abs" -> abs(number(a))
+            "sqrt" -> kotlin.math.sqrt(number(a).coerceAtLeast(0.0))
+            "round" -> kotlin.math.round(number(a))
+            "String" -> text(a)
+            "int", "long", "float", "double", "byte" -> number(a)
+            else -> when {
+                name.endsWith(".attach") -> {
+                    servoBindings[name.substringBefore(".")] = pin
+                    0.0
+                }
+                name.endsWith(".write") -> {
+                    val servoPin = servoBindings[name.substringBefore(".")] ?: 18
+                    io.servoWrite(servoPin, pin.coerceIn(0, 180))
+                    0.0
+                }
+                else -> callFunction(name, args)
+            }
+        }
+    }
+
+    private fun binary(left: Any?, op: String, right: Any?): Any? {
+        if (op == "+" && (left is String || right is String)) return text(left) + text(right)
+        val l = number(left)
+        val r = number(right)
+        return when (op) {
+            "+" -> l + r
+            "-" -> l - r
+            "*" -> l * r
+            "/" -> if (r == 0.0) 0.0 else l / r
+            "%" -> if (r == 0.0) 0.0 else l % r
+            "==" -> if (left is String || right is String) text(left) == text(right) else l == r
+            "!=" -> if (left is String || right is String) text(left) != text(right) else l != r
+            "<" -> l < r
+            ">" -> l > r
+            "<=" -> l <= r
+            ">=" -> l >= r
+            else -> throw SketchRuntimeException("Operator '$op' belum didukung.")
+        }
+    }
+
+    private fun lookup(name: String): Any? {
+        for (scope in scopes.reversed()) if (scope.containsKey(name)) return scope[name]
+        if (globals.containsKey(name)) return globals[name]
+        return when (name) {
+            "HIGH", "true" -> 1.0
+            "LOW", "false" -> 0.0
+            "INPUT", "OUTPUT", "INPUT_PULLUP" -> name
+            "LED_BUILTIN" -> 2.0
+            "A0" -> 36.0
+            "A1" -> 39.0
+            "PI" -> Math.PI
+            else -> throw SketchRuntimeException("Variabel '$name' belum didefinisikan.")
+        }
+    }
+
+    private fun define(name: String, value: Any?) {
+        if (scopes.isEmpty()) globals[name] = value else scopes.last()[name] = value
+    }
+
+    private fun assign(name: String, value: Any?) {
+        for (scope in scopes.reversed()) {
+            if (scope.containsKey(name)) {
+                scope[name] = value
+                return
+            }
+        }
+        if (globals.containsKey(name)) {
+            globals[name] = value
+            return
+        }
+        define(name, value)
+    }
+
+    private fun number(value: Any?): Double = when (value) {
+        is Number -> value.toDouble()
+        is Boolean -> if (value) 1.0 else 0.0
+        is String -> value.toDoubleOrNull() ?: 0.0
+        else -> 0.0
+    }
+
+    private fun truth(value: Any?): Boolean = when (value) {
+        is Boolean -> value
+        is Number -> value.toDouble() != 0.0
+        is String -> value.isNotEmpty()
+        else -> value != null
+    }
+
+    private fun text(value: Any?): String = when (value) {
+        null -> ""
+        is Double -> if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+        else -> value.toString()
+    }
+
+    private fun add(a: Any?, b: Any?): Any? =
+        if (a is String || b is String) text(a) + text(b) else number(a) + number(b)
+
+    private class ReturnSignal(val value: Any?) : RuntimeException()
+    private object BreakSignal : RuntimeException()
+}
+
+/**
+ * A process-lifetime virtual board session. It remains active when the editor
+ * is closed and the user returns to the 3D workbench.
+ */
+object SketchRuntimeSession {
+    private val handler = Handler(Looper.getMainLooper())
+    private var preferences: SharedPreferences? = null
+    private var vm: SketchVirtualMachine? = null
+    private var running = false
+    private var startedAt = 0L
+    private val pinModes = mutableMapOf<Int, String>()
+    private val pinValues = mutableMapOf<Int, Int>()
+    private val pwmValues = mutableMapOf<Int, Int>()
+    private var servoAngle = 0
+    private var buzzer = false
+    private var oled1 = "NOVAL SIAP"
+    private var oled2 = "Sketch belum dijalankan."
+    private var distanceProvider: () -> Int = { 45 }
+    private var buttonProvider: () -> Boolean = { false }
+    private val logLines = ArrayDeque<String>()
+    private var serialPending = ""
+    private var pendingBuild: SketchProgram? = null
+
+    private val loopTask = object : Runnable {
+        override fun run() {
+            if (!running) return
+            try {
+                val wait = vm?.loopOnce() ?: 50L
+                publishState()
+                handler.postDelayed(this, wait.coerceIn(15L, 2_000L))
+            } catch (e: Exception) {
+                stopInternal("RUNTIME ERROR: ${e.message ?: "kesalahan tidak diketahui"}")
+            }
+        }
+    }
+
+    fun build(source: String): SketchBuildResult {
+        val result = ArduinoSketchCompiler.build(source)
+        pendingBuild = result.program as? SketchProgram
+        return result.copy(program = null)
+    }
+
+    fun start(
+        context: Context,
+        source: String,
+        distance: () -> Int,
+        button: () -> Boolean
+    ): SketchBuildResult {
+        val result = ArduinoSketchCompiler.build(source)
+        val program = result.program as? SketchProgram ?: return result
+        stop()
+        preferences = context.applicationContext.getSharedPreferences("noval_3d_workspace", Context.MODE_PRIVATE)
+        distanceProvider = distance
+        buttonProvider = button
+        pinModes.clear()
+        pinValues.clear()
+        pwmValues.clear()
+        servoAngle = 0
+        buzzer = false
+        oled1 = "SKETCH BERJALAN"
+        oled2 = "Menunggu loop()..."
+        logLines.clear()
+        serialPending = ""
+        startedAt = SystemClock.elapsedRealtime()
+        vm = SketchVirtualMachine(program, createIo()) { SystemClock.elapsedRealtime() - startedAt }
+        preferences?.edit()
+            ?.putString("sketch_source", source)
+            ?.putBoolean("sketch_running", true)
+            ?.apply()
+        running = true
+        try {
+            vm?.setup()
+            appendLog("BUILD VIRTUAL OK • setup() dijalankan.")
+            publishState()
+            handler.post(loopTask)
+            return SketchBuildResult(true, "SKETCH BERJALAN • mode virtual ESP32.")
+        } catch (e: Exception) {
+            stopInternal("SETUP ERROR: ${e.message ?: "kesalahan"}")
+            return SketchBuildResult(false, e.message ?: "Gagal menjalankan setup().")
+        }
+    }
+
+    fun stop() {
+        if (running) stopInternal("Sketch dihentikan.")
+        else handler.removeCallbacks(loopTask)
+    }
+
+    fun isRunning(): Boolean = running
+
+    fun consoleText(): String = logLines.joinToString("\n")
+
+    fun loadSavedSource(context: Context): String =
+        context.getSharedPreferences("noval_3d_workspace", Context.MODE_PRIVATE)
+            .getString("sketch_source", DEFAULT_SKETCH) ?: DEFAULT_SKETCH
+
+    private fun createIo(): SketchHardwareIo = object : SketchHardwareIo {
+        override fun pinMode(pin: Int, mode: String) {
+            pinModes[pin] = mode
+            appendLog("pinMode($pin, $mode)")
+        }
+
+        override fun digitalWrite(pin: Int, value: Int) {
+            pinValues[pin] = if (value == 0) 0 else 1
+            appendLog("GPIO$pin = ${if (value == 0) "LOW" else "HIGH"}")
+            publishState()
+        }
+
+        override fun digitalRead(pin: Int): Int = when (pin) {
+            33 -> if (buttonProvider()) 0 else 1
+            34 -> if (distanceProvider() < 200) 1 else 0
+            else -> pinValues[pin] ?: 0
+        }
+
+        override fun analogWrite(pin: Int, value: Int) {
+            pwmValues[pin] = value.coerceIn(0, 255)
+            pinValues[pin] = if (value > 0) 1 else 0
+            appendLog("PWM GPIO$pin = ${value.coerceIn(0, 255)}/255")
+            publishState()
+        }
+
+        override fun analogRead(pin: Int): Int =
+            if (pin == 34) (distanceProvider().coerceIn(0, 200) * 20).coerceIn(0, 4095) else 0
+
+        override fun pulseIn(pin: Int, state: Int, timeoutMicros: Long): Long {
+            if (pin != 34 || state == 0) return 0L
+            return (distanceProvider().coerceIn(0, 200) * 58L).coerceAtMost(timeoutMicros)
+        }
+
+        override fun serial(text: String, newline: Boolean) {
+            serialPending += text
+            if (newline) {
+                appendLog(serialPending)
+                serialPending = ""
+            }
+        }
+
+        override fun servoWrite(pin: Int, angle: Int) {
+            if (pin == 18) servoAngle = angle.coerceIn(0, 180)
+            appendLog("SERVO GPIO$pin = $angle°")
+            publishState()
+        }
+
+        override fun tone(pin: Int, frequency: Int) {
+            if (pin == 23) buzzer = frequency > 0
+            appendLog("TONE GPIO$pin = $frequency Hz")
+            publishState()
+        }
+
+        override fun oledPrint(line1: String, line2: String) {
+            oled1 = line1.take(20)
+            oled2 = line2.take(20)
+            appendLog("OLED: $oled1 | $oled2")
+            publishState()
+        }
+    }
+
+    private fun appendLog(message: String) {
+        val clean = message.replace("\r", "")
+        if (clean.isEmpty()) return
+        clean.split("\n").forEach { line ->
+            logLines.addLast(line)
+            while (logLines.size > 120) logLines.removeFirst()
+        }
+        preferences?.edit()?.putString("sketch_console", consoleText())?.apply()
+    }
+
+    private fun publishState() {
+        val led = (pinValues[25] ?: 0) != 0 || (pinValues[27] ?: 0) != 0 ||
+            (pwmValues[25] ?: 0) > 0 || (pwmValues[27] ?: 0) > 0
+        val json = JSONObject()
+            .put("running", running)
+            .put("led", led)
+            .put("buzzer", buzzer || (pinValues[23] ?: 0) != 0)
+            .put("servo", servoAngle)
+            .put("oled1", oled1)
+            .put("oled2", oled2)
+            .put("gpio", JSONObject(pinValues.mapKeys { it.key.toString() }))
+        val p = preferences ?: return
+        val revision = p.getLong("sketch_revision", 0L) + 1L
+        p.edit().putString("sketch_live_state", json.toString())
+            .putLong("sketch_revision", revision)
+            .putBoolean("sketch_running", running)
+            .putString("sketch_console", consoleText())
+            .apply()
+    }
+
+    private fun stopInternal(message: String) {
+        running = false
+        handler.removeCallbacks(loopTask)
+        pinValues[25] = 0
+        pinValues[27] = 0
+        pinValues[23] = 0
+        pwmValues[25] = 0
+        pwmValues[27] = 0
+        servoAngle = 0
+        buzzer = false
+        appendLog(message)
+        publishState()
+    }
+
+    const val DEFAULT_SKETCH = """// NOVAL Arduino Sketch • ESP32 DevKit
+// Contoh sketch ESP32: HC-SR04 mengendalikan LED, buzzer dan servo.
+// Untuk ESP32 fisik, instal library ESP32Servo dan pilih board yang sesuai.
+
+#include <ESP32Servo.h>
+
+Servo myServo;
+const int TRIG_PIN = 26;
+const int ECHO_PIN = 34;
+const int LED_PIN = 25;
+const int BUZZER_PIN = 23;
+const int SERVO_PIN = 18;
+
+unsigned long duration = 0;
+int distanceCm = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(LED_PIN, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  myServo.attach(SERVO_PIN);
+  digitalWrite(LED_PIN, LOW);
+  digitalWrite(BUZZER_PIN, LOW);
+}
+
+void loop() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  duration = pulseIn(ECHO_PIN, HIGH, 30000);
+  distanceCm = duration * 0.034 / 2;
+
+  Serial.print("Jarak: ");
+  Serial.print(distanceCm);
+  Serial.println(" cm");
+
+  if (distanceCm < 20) {
+    digitalWrite(LED_PIN, HIGH);
+    digitalWrite(BUZZER_PIN, HIGH);
+    myServo.write(90);
+  } else {
+    digitalWrite(LED_PIN, LOW);
+    digitalWrite(BUZZER_PIN, LOW);
+    myServo.write(0);
+  }
+  delay(150);
+}
+"""
+}
