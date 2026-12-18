@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 21' in gradle and 'versionName = "1.5.0"' in gradle,
-            "Android project version should be 1.5.0")
+    require('versionCode = 22' in gradle and 'versionName = "1.6.0"' in gradle,
+            "Android project version should be 1.6.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -279,14 +279,33 @@ def audit_android_and_docs() -> None:
                 "virtualMicros += timeout", '"millis" -> (io.micros() / 1_000L).toDouble()',
                 "maxOf(wallClockMicros, virtualMicros)"):
         require(api in sketch_engine, f"Sketch runtime API/grammar missing: {api}")
+    electrical_model = read("app/src/main/java/id/noval/robotlab/NovalElectricalModel.kt")
+    electrical_tests = read("app/src/test/java/id/noval/robotlab/NovalElectricalModelTest.kt")
+    require("circuit_revision" in scene3d and "appliedCircuitRevision" in scene3d,
+            "3D outputs must refresh when circuit wiring changes without a sketch revision")
+    require("powerDomainFaults" in scene3d and "device_power_fault" in scene3d,
+            "3D checker/runtime must detect incompatible 3V3-to-5V power-domain wiring")
+    require("calculateDividerVoltage(5.0, 1_000.0, 1_500.0)" in scene3d,
+            "HC-SR04 ECHO divider telemetry calculation is missing")
+    for marker in ("currentMilliAmps", "upperPowerMilliwatts", "lowerPowerMilliwatts",
+                   "isFinite()", "powerDomainFaults"):
+        require(marker in electrical_model, f"Electrical calculation model missing: {marker}")
+    for marker in ("hcSr04EchoDividerMatchesExpectedSafeLevel",
+                   "dividerRejectsInvalidResistanceAndNonFiniteSource",
+                   "zeroVoltSourceProducesZeroOutputAndDissipation",
+                   "powerDomainCrossConnectionIsReported",
+                   "separatedPowerDomainsAreNotReportedAsFault"):
+        require(marker in electrical_tests, f"Electrical JVM regression test missing: {marker}")
+    require("testDebugUnitTest" in read(".github/workflows/android-build.yml"),
+            "Android CI must execute the electrical model JVM tests")
     live_monitor = read("app/src/main/java/id/noval/robotlab/NovalLiveMonitor.kt")
     require("NovalLiveMonitor.render(prefs)" in sketch_ui and "LIVE GPIO / CIRCUIT MONITOR" in sketch_ui,
             "Sketch IDE live GPIO/circuit monitor UI is missing")
     for field in ("device_oled_connected", "device_sensor_connected", "device_servo_connected",
-                  "device_buzzer_connected", "device_button_connected", "device_led_direct_connected"):
+                  "device_buzzer_connected", "device_button_connected", "device_led_direct_connected", "device_power_fault"):
         require(field in live_monitor, f"Live monitor is missing circuit flag: {field}")
     for marker in ("pin(25)", "pin(26)", "pin(27)", "buttonState", "echoState",
-                   'optInt("18"', 'optInt("23"', "analog_input_32"):
+                   'optInt("18"', 'optInt("23"', "analog_input_32", "device_echo_divider_voltage_v", "DIVIDER CALC"):
         require(marker in live_monitor, f"Live monitor is missing GPIO channel: {marker}")
     require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
             "Sketch IDE must expose its supported coding API and running state")
@@ -323,7 +342,7 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.5.0" in readme,
+    require("Current development stage: 1.6.0" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")
