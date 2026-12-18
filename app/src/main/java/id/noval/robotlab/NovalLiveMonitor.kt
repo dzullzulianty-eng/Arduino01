@@ -98,6 +98,7 @@ internal object NovalLiveMonitor {
         val rcVoltage = preferences.getFloat("device_transient_c1_voltage_v", 0f)
         val rcCurrent = preferences.getFloat("device_transient_c1_current_ma", 0f)
         val rcEnergy = preferences.getFloat("device_transient_c1_energy_mj", 0f)
+        val rcStepMicros = preferences.getInt("device_transient_step_us", 0)
 
         val line1 = (if (running) "RUN" else "STOP") +
             " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
@@ -158,11 +159,11 @@ internal object NovalLiveMonitor {
             "REVERSED" -> "RC C1: REVERSED • polaritas + / - salah"
             "OVER_VOLTAGE" -> "RC C1: OVER VOLTAGE • batas model 6.3V"
             "POWER_FAULT" -> "RC C1: DIBLOKIR POWER FAULT"
-            "INVALID" -> "RC C1: INPUT / KOMPONEN INVALID"
+            "INVALID", "INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"
             "BYPASSED" -> "RC C1: BYPASSED • kedua kaki satu node"
-            "CHARGING" -> "RC C1: CHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • I +${"%.2f".format(Locale.US, rcCurrent)}mA"
-            "DISCHARGING" -> "RC C1: DISCHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • I ${"%.2f".format(Locale.US, rcCurrent)}mA"
-            else -> "RC C1: HOLDING • V ${"%.3f".format(Locale.US, rcVoltage)}V • E ${"%.3f".format(Locale.US, rcEnergy)}mJ"
+            "CHARGING" -> "RC C1: CHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • I +${"%.2f".format(Locale.US, rcCurrent)}mA • dt ${rcStepMicros}us"
+            "DISCHARGING" -> "RC C1: DISCHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • I ${"%.2f".format(Locale.US, rcCurrent)}mA • dt ${rcStepMicros}us"
+            else -> "RC C1: HOLDING • V ${"%.3f".format(Locale.US, rcVoltage)}V • E ${"%.3f".format(Locale.US, rcEnergy)}mJ • dt ${rcStepMicros}us"
         }
         return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine\n$directLedLine\n$npnLine\n$rcLine"
     }
