@@ -94,6 +94,10 @@ internal object NovalLiveMonitor {
         val npnVce = preferences.getFloat("device_led_npn_vce_v", 0f)
         val npnBasePower = preferences.getFloat("device_led_npn_base_resistor_power_mw", 0f)
         val npnLedOvercurrent = preferences.getBoolean("device_led_npn_overcurrent", false)
+        val rcStatus = preferences.getString("device_transient_c1_status", "OPEN") ?: "OPEN"
+        val rcVoltage = preferences.getFloat("device_transient_c1_voltage_v", 0f)
+        val rcCurrent = preferences.getFloat("device_transient_c1_current_ma", 0f)
+        val rcEnergy = preferences.getFloat("device_transient_c1_energy_mj", 0f)
 
         val line1 = (if (running) "RUN" else "STOP") +
             " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
@@ -148,6 +152,18 @@ internal object NovalLiveMonitor {
                 "Vce ${"%.2f".format(Locale.US, npnVce)}V • P R4 ${"%.2f".format(Locale.US, npnBasePower)}mW" +
                 if (npnLedOvercurrent) " • LED OVERCURRENT" else ""
         }
-        return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine\n$directLedLine\n$npnLine"
+        val rcLine = when (rcStatus) {
+            "OPEN" -> "RC C1: OPEN • pasang C1 100µF pada breadboard"
+            "FLOATING" -> "RC C1: FLOATING • node belum punya referensi"
+            "REVERSED" -> "RC C1: REVERSED • polaritas + / - salah"
+            "OVER_VOLTAGE" -> "RC C1: OVER VOLTAGE • batas model 6.3V"
+            "POWER_FAULT" -> "RC C1: DIBLOKIR POWER FAULT"
+            "INVALID" -> "RC C1: INPUT / KOMPONEN INVALID"
+            "BYPASSED" -> "RC C1: BYPASSED • kedua kaki satu node"
+            "CHARGING" -> "RC C1: CHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • I +${"%.2f".format(Locale.US, rcCurrent)}mA"
+            "DISCHARGING" -> "RC C1: DISCHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • I ${"%.2f".format(Locale.US, rcCurrent)}mA"
+            else -> "RC C1: HOLDING • V ${"%.3f".format(Locale.US, rcVoltage)}V • E ${"%.3f".format(Locale.US, rcEnergy)}mJ"
+        }
+        return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine\n$directLedLine\n$npnLine\n$rcLine"
     }
 }
