@@ -1,0 +1,75 @@
+package id.noval.robotlab
+
+import android.content.SharedPreferences
+import org.json.JSONObject
+
+/**
+ * Read-only live view of the virtual ESP32 GPIO state and the 3D circuit
+ * connectivity flags. It deliberately separates a pin's logic level from
+ * whether a load is actually wired to that pin.
+ */
+internal object NovalLiveMonitor {
+    fun render(preferences: SharedPreferences): String {
+        val state = runCatching {
+            JSONObject(preferences.getString("sketch_live_state", "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
+        val gpio = state.optJSONObject("gpio") ?: JSONObject()
+        val pwm = state.optJSONObject("pwm") ?: JSONObject()
+        val modes = state.optJSONObject("pinModes") ?: JSONObject()
+        val servo = state.optJSONObject("servoByPin") ?: JSONObject()
+        val tones = state.optJSONObject("toneHz") ?: JSONObject()
+
+        fun mode(pin: Int): String = when (modes.optString(pin.toString(), "UNSET")) {
+            "OUTPUT" -> "OUT"
+            "INPUT" -> "IN"
+            "INPUT_PULLUP" -> "PULL-UP"
+            "INPUT_PULLDOWN" -> "PULL-DOWN"
+            else -> "--"
+        }
+
+        fun pin(pin: Int): String {
+            val key = pin.toString()
+            val pinMode = mode(pin)
+            if (pwm.has(key)) return "$pinMode PWM ${pwm.optInt(key, 0)}/255"
+            if (gpio.has(key)) return "$pinMode ${if (gpio.optInt(key, 0) == 0) "LOW" else "HIGH"}"
+            return "$pinMode FLOAT"
+        }
+
+        fun net(label: String, key: String): String =
+            "$label ${if (preferences.getBoolean(key, false)) "OK" else "OPEN"}"
+
+        val running = state.optBoolean("running", preferences.getBoolean("sketch_running", false))
+        val buttonConnected = preferences.getBoolean("device_button_connected", false)
+        val buttonPressed = preferences.getBoolean("hardware_button_pressed", false)
+        val buttonState = when {
+            !buttonConnected -> "OPEN"
+            buttonPressed -> "LOW"
+            else -> "HIGH"
+        }
+        val sensorConnected = preferences.getBoolean("device_sensor_connected", false)
+        val echoState = when {
+            !sensorConnected -> "OPEN"
+            state.optBoolean("ultrasonicTriggerReady", false) -> "READY"
+            else -> "IDLE"
+        }
+        val adc = preferences.getInt("analog_input_32", 0).coerceIn(0, 4095)
+        val servoAngle = servo.optInt("18", state.optInt("servo", 0)).coerceIn(0, 180)
+        val buzzerHz = tones.optInt("23", 0)
+
+        val line1 = (if (running) "RUN" else "STOP") +
+            " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
+        val line2 = "GPIO26 TRIG ${pin(26)} | GPIO34 ECHO $echoState | GPIO33 BTN $buttonState"
+        val line3 = "GPIO18 SERVO ${servoAngle}° | GPIO23 BUZZER ${if (buzzerHz > 0 || state.optBoolean("buzzer", false)) "ON" else "OFF"}" +
+            " | ADC32 $adc/4095\n" +
+            "NET " + listOf(
+                net("OLED", "device_oled_connected"),
+                net("SONAR", "device_sensor_connected"),
+                net("SERVO", "device_servo_connected"),
+                net("BUZZ", "device_buzzer_connected"),
+                net("BTN", "device_button_connected"),
+                "LED " + if (preferences.getBoolean("device_led_direct_connected", false) ||
+                    preferences.getBoolean("device_led_npn_connected", false)) "OK" else "OPEN"
+            ).joinToString(" • ")
+        return "$line1\n$line2\n$line3"
+    }
+}
