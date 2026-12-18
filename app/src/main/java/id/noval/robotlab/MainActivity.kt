@@ -261,7 +261,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val body = rect(x, y, x + w, y + h)
         rr(c, body, 13f, Color.rgb(221, 225, 220), Color.rgb(148, 160, 158))
         rr(c, rect(x + 5f, y + 5f, x + w - 5f, y + h - 5f), 10f, Color.rgb(235, 237, 232), Color.rgb(197, 204, 200))
-        txt(c, "BREADBOARD MINI • 400 TIE POINTS", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
+        txt(c, "BREADBOARD MINI • 15 KOLOM / 10 BARIS", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
         txt(c, "A–E / F–J: 5 LUBANG TIAP KOLOM TERHUBUNG", x + 12f, y + 35f, 6f, Color.rgb(96, 109, 106))
 
         val r1 = rect(x + w - 166f, y + 7f, x + w - 88f, y + 29f)

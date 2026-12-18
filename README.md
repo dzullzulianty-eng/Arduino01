@@ -1,55 +1,63 @@
 # NOVAL Robot Lab — Native Android Simulator
 
-NOVAL Robot Lab is a native Android application project for learning to assemble an ESP32-WROOM-32 robot. The interface is drawn in Kotlin with Android Canvas; it is **not an HTML or browser application**.
+NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 0.3.0
+## Current development stage: 0.4.0
 
-### Native Android application
-- A more detailed top-view illustration of a 30-pin ESP32 DevKit V1 reference board, including the ESP-WROOM-32 shield, USB connector, EN/BOOT buttons, mounting holes, and pin labels.
-- Recognizable 2D component artwork for an SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, 3-pin active buzzer module, regulated 5 V supply, and resistor divider.
-- Tap-to-connect virtual jumper terminals, a connected-wire list, wire removal, reset, and a circuit checker.
-- After checking, correct training wires are shown green and extra/incorrect wires red.
-- A SIMULASI screen with adjustable HC-SR04 distance, OLED-like output, servo angle, buzzer state, and a behavior log.
-- Improved text positioning on high-density Android displays.
+### Native Android app
+- Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
+- 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply.
+- A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
+- Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
+- Power rails are represented as independent top/bottom positive/negative rails, each split at the midpoint (between columns 7 and 8). A rail segment is not assumed to connect through the break.
+- Place the 1 kΩ and 2 kΩ resistors directly across two chosen breadboard holes. The app rejects a resistor whose two legs are on the same electrical strip.
+- Virtual jumper wires connect board pins, module terminals, and individual breadboard holes. The electrical checker resolves wire connections together with breadboard strip topology.
+- The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. When checked, wires in valid nets are shown green and wires bridging different required nets are shown red.
+- SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
 
-**Board variation warning:** the illustration follows a common 30-pin ESP32 DevKit V1 layout. ESP32 development-board clones can have different pin orders, labels, or USB connectors. Always compare the actual board silkscreen and vendor pinout before wiring a physical board.
+## Breadboard electrical model
 
-### 18-connection NOVAL training circuit
+The on-screen breadboard is a deliberately compact 15-column teaching model. It is not a photo or a manufacturer-specific board. Hole positions represent the internal metal strips:
 
-The training exercise includes an OLED, HC-SR04, a 1 kΩ / 2 kΩ ECHO divider, SG90 servo, 3-pin active buzzer module, and a separate regulated 5 V servo supply.
+- For each number (1–15), A, B, C, D, and E belong to one upper terminal-strip node.
+- For the same number, F, G, H, I, and J belong to a separate lower terminal-strip node.
+- The upper and lower node are not connected through the center trench.
+- Top positive, top negative, bottom positive, and bottom negative rails are four distinct rail families. Each family is split into two electrical segments (columns 1–7 and 8–15).
+- A jumper joining any two holes creates an electrical path between their breadboard nodes. The checker uses connectivity groups rather than requiring a wire to touch a specific hole.
 
-| # | From | To | Purpose |
-|---:|---|---|---|
-| 1 | ESP32 3V3 | OLED VCC | OLED supply |
-| 2 | ESP32 GND | OLED GND | OLED ground |
-| 3 | GPIO21 | OLED SDA | I²C data |
-| 4 | GPIO22 | OLED SCL | I²C clock |
-| 5 | ESP32 VIN/5V | HC-SR04 VCC | Sensor supply |
-| 6 | ESP32 GND2 | HC-SR04 GND | Sensor ground |
-| 7 | GPIO5 | HC-SR04 TRIG | Trigger signal |
-| 8 | HC-SR04 ECHO | 1 kΩ resistor input | Start of voltage divider |
-| 9 | 1 kΩ output | 2 kΩ resistor input | Divider midpoint jumper |
-| 10 | Divider midpoint | GPIO34 | Protected echo input |
-| 11 | 2 kΩ resistor output | ESP32 GND2 | Divider ground |
-| 12 | External regulated +5 V | SG90 VCC | Servo supply |
-| 13 | External supply GND | SG90 GND | Servo ground |
-| 14 | External supply GND | ESP32 GND2 | Common ground |
-| 15 | GPIO18 | SG90 SIGNAL | Servo PWM control |
-| 16 | ESP32 3V3 | Active buzzer VCC | Buzzer module supply |
-| 17 | ESP32 GND | Active buzzer GND | Buzzer ground |
-| 18 | GPIO23 | Active buzzer IN | Buzzer control |
+This mirrors the common solderless breadboard construction where five-hole terminal strips share a metal clip and the central trench separates the two sides. Power rails are modeled with an intentional center break for this training board. See [Adafruit's breadboard guide](https://learn.adafruit.com/breadboards-for-beginners/breadboards) and [NYU's breadboard guide](https://itp.nyu.edu/physcomp/labs/breadboard/).
 
-The expected ECHO divider is **1 kΩ in series** from HC-SR04 ECHO to the midpoint and **2 kΩ from the midpoint to GND**. With a nominal 5 V ECHO signal, the ideal unloaded midpoint is approximately 3.33 V. The app checks these exact 18 jumper connections for this learning exercise; it is not yet a general-purpose circuit solver and does not calculate arbitrary voltage/current networks.
+### How to use the breadboard
+
+1. On the RANGKAIAN tab, connect a component terminal to a breadboard hole by tapping the first terminal and then the chosen hole.
+2. Select **PASANG 1kΩ** or **PASANG 2kΩ** on the breadboard panel.
+3. Tap two holes that belong to different electrical strips to insert the resistor. The resistor appears physically on the board. Select both ends in the correct circuit nodes.
+4. Connect the remaining component terminals and board pins using jumper wires.
+5. Press **PERIKSA**. Green indicates the wire is in one required circuit net; red indicates a wire that merges separate required nets. Read the status text for missing networks or short warnings.
+
+### NOVAL training circuit
+
+The base nets are:
+- 3.3 V rail: ESP32 3V3, OLED VCC, and active-buzzer VCC.
+- Ground: OLED and buzzer ground.
+- I²C: GPIO21 to OLED SDA; GPIO22 to OLED SCL.
+- HC-SR04 supply and signals: VIN/5V to VCC, GND to common ground, GPIO5 to TRIG.
+- Servo supply: regulated external +5 V and common ground; GPIO18 to servo signal.
+- Active buzzer input: GPIO23 to IN.
+- ECHO divider: HC-SR04 ECHO → 1 kΩ R1 → midpoint/GPIO34 → 2 kΩ R2 → common GND.
+
+R1 and R2 can be placed on any pair of different breadboard strips, provided the jumpers connect the correct resistor leads into the ECHO, midpoint, and common-ground nets. Resistor polarity does not matter.
 
 ### Electrical safety
-- ESP32 GPIOs are **not 5 V tolerant**. Never connect HC-SR04 ECHO directly to GPIO34. Use the 1 kΩ / 2 kΩ divider or a suitable logic-level shifter.
-- GPIO34, GPIO35, GPIO36, and GPIO39 are input-only pins on the ESP32. Do not use them as outputs.
-- Power the SG90 from a suitable regulated external 5 V supply. Join the supply ground to ESP32 ground. Do not assume the DevKit's USB/5 V rail can provide the servo's peak current.
-- Use a 3-pin active buzzer module for the native training circuit. A bare buzzer or a passive two-pin piezo is a different component.
-- Virtual green status only means the training exercise's expected wire pairs match. It is not proof that a physical circuit is safe.
+- ESP32 GPIOs are **not 5 V tolerant**. Do not connect HC-SR04 ECHO directly to GPIO34. The divider is required: 1 kΩ in series to the midpoint and 2 kΩ from midpoint to GND. For a nominal 5 V ECHO signal, the ideal unloaded midpoint is about 3.33 V.
+- GPIO34, GPIO35, GPIO36, and GPIO39 are input-only on the original ESP32. Do not use them for output control.
+- Power the SG90 from a suitable regulated external 5 V supply. Join its ground to ESP32 ground. Do not assume the ESP32 DevKit's 5 V rail can provide the servo's peak current.
+- Use a three-pin active buzzer module in this native training circuit. A bare buzzer or a passive two-pin piezo is a different component.
+- Board pin arrangements vary between ESP32 DevKit clones. The illustration follows a common 30-pin DevKit V1 reference layout; confirm the physical silkscreen and vendor pinout before wiring a real board.
 
-### Simulation limits
-The in-app **RUN DEMO** executes a built-in Kotlin behavior model. It does not compile arbitrary Arduino C++ code and is not a cycle-accurate ESP32 processor emulator. Its sensor value and actuator outputs are virtual.
+## Simulation limits
+
+The in-app **RUN DEMO** executes a built-in Kotlin behavior model. It does not compile arbitrary Arduino C++ sketches and is not a cycle-accurate ESP32 processor emulator. Its sensor value and actuator outputs are virtual. The breadboard model checks connectivity for this specific NOVAL learning circuit; it is not a general-purpose SPICE simulator and does not calculate arbitrary analog voltage, current, power, signal timing, or component tolerances.
 
 For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `wokwi/`:
 - Instructions: [wokwi/README.md](wokwi/README.md)
@@ -59,12 +67,13 @@ For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `
 
 The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino](examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino).
 
-### Build APK
-The GitHub Actions workflow builds a debug APK on each push to `main`.
+## Build APK
+
+Every push to `main` triggers the **Build NOVAL Android APK** GitHub Actions workflow.
 
 1. Open the repository's **Actions** tab.
-2. Select the latest **Build NOVAL Android APK** run.
-3. Download the `NOVAL-Robot-Lab-debug-apk` artifact.
+2. Select the latest successful **Build NOVAL Android APK** run.
+3. Download artifact `NOVAL-Robot-Lab-debug-apk`.
 4. Extract the ZIP on Android and install the APK. Android may ask permission to install from that source.
 
 Repository: https://github.com/dzullzulianty-eng/Arduino01
