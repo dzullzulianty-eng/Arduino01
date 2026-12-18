@@ -686,8 +686,6 @@ private class SketchVirtualMachine(
                 val beforeMicros = io.micros()
                 val measuredMicros = io.pulseIn(pin, number(b).toInt(), timeoutMicros)
                 val elapsedMicros = (io.micros() - beforeMicros).coerceAtLeast(0L)
-                val elapsedMillis = elapsedMicros / 1_000L +
-                    if (elapsedMicros % 1_000L == 0L) 0L else 1L
                 loopTiming.addMicros(elapsedMicros)
                 measuredMicros.toDouble()
             }
