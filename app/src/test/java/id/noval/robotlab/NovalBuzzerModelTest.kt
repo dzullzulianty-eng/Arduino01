@@ -57,6 +57,13 @@ class NovalBuzzerModelTest {
     }
 
     @Test
+    fun unsupportedToneDoesNotEnergizeActiveBuzzerInput() {
+        assertFalse(NovalBuzzerModel.isInputActive(false, -1))
+        assertFalse(NovalBuzzerModel.isInputActive(false, 20_001))
+        assertTrue(NovalBuzzerModel.isInputActive(true, 20_001))
+    }
+
+    @Test
     fun activeBuzzerAcceptsDigitalHighOrToneDrive() {
         assertTrue(NovalBuzzerModel.isInputActive(true, 0))
         assertTrue(NovalBuzzerModel.isInputActive(false, 1_000))
