@@ -8,6 +8,7 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -404,6 +405,14 @@ private class Noval3DRenderer(
     private var lastSketchWiringNotice = ""
     private var distanceCm = 45
     private var servoAngle = 0
+    private var servoPositionDegrees = 0.0
+    private var servoTargetAngle = 0
+    private var servoCommandPulseMicros = NovalServoModel.MIN_PULSE_MICROS
+    private var servoConnectedActive = false
+    private var servoMotionLastNanos = 0L
+    private var lastServoTelemetryNanos = 0L
+    private var lastServoTelemetrySignature = ""
+    private var lastBuzzerTelemetrySignature = ""
     private var buzzerActive = false
     private var ledActive = false
     private var ledBrightness = 0f
@@ -494,7 +503,10 @@ private class Noval3DRenderer(
         val alarm = obstacle || buttonPressed
         ledActive = alarm && parts.any { it.kind == PartKind.LED && it.placed }
         buzzerActive = alarm && parts.any { it.kind == PartKind.BUZZER && it.placed }
-        servoAngle = if (alarm) 90 else 0
+        servoConnectedActive = preferences.getBoolean("device_servo_connected", false) &&
+            !preferences.getBoolean("device_power_fault", false)
+        if (servoConnectedActive) requestServoAngle(if (alarm) 90 else 0)
+        publishBuzzerTelemetry(0, digitalHigh = buzzerActive)
         oledLine1 = when {
             buttonPressed -> "TOMBOL DITEKAN"
             obstacle -> "HALANGAN!"
@@ -502,6 +514,119 @@ private class Noval3DRenderer(
         }
         oledLine2 = if (buttonPressed) "GPIO33: LOW" else "Jarak: ${distanceCm} cm"
         dirty = true
+    }
+
+    private fun requestServoAngle(angleDegrees: Int) {
+        servoTargetAngle = angleDegrees.coerceIn(
+            NovalServoModel.MIN_ANGLE_DEGREES, NovalServoModel.MAX_ANGLE_DEGREES
+        )
+        servoCommandPulseMicros = NovalServoModel.pulseWidthMicros(servoTargetAngle)
+        if (servoMotionLastNanos == 0L) {
+            servoMotionLastNanos = SystemClock.elapsedRealtimeNanos()
+        }
+    }
+
+    /** Advance the virtual SG90 shaft from monotonic frame time, not sketch-loop speed. */
+    private fun advanceServoMotion() {
+        val now = SystemClock.elapsedRealtimeNanos()
+        if (servoMotionLastNanos == 0L) {
+            servoMotionLastNanos = now
+            publishServoTelemetry(now)
+            return
+        }
+        // Cap a long pause/resume gap so returning to the 3D tab cannot teleport the horn.
+        val elapsedMicros = ((now - servoMotionLastNanos).coerceAtLeast(0L) / 1_000L)
+            .coerceAtMost(100_000L)
+        servoMotionLastNanos = now
+
+        if (servoConnectedActive && elapsedMicros > 0L) {
+            val next = NovalServoModel.advancePosition(
+                currentAngleDegrees = servoPositionDegrees,
+                targetAngleDegrees = servoTargetAngle.toDouble(),
+                elapsedMicros = elapsedMicros
+            )
+            if (kotlin.math.abs(next - servoPositionDegrees) > 0.001) {
+                servoPositionDegrees = next
+                servoAngle = servoPositionDegrees.roundToInt().coerceIn(0, 180)
+                dirty = true
+            }
+        }
+
+        val moving = NovalServoModel.estimate(
+            servoPositionDegrees, servoTargetAngle.toDouble()
+        ).moving
+        if (now - lastServoTelemetryNanos >= 100_000_000L || !moving) {
+            publishServoTelemetry(now)
+        }
+    }
+
+    private fun publishServoTelemetry(nowNanos: Long = SystemClock.elapsedRealtimeNanos()) {
+        val powerFault = preferences.getBoolean("device_power_fault", false)
+        val connected = preferences.getBoolean("device_servo_connected", false)
+        val estimate = NovalServoModel.estimate(
+            servoPositionDegrees, servoTargetAngle.toDouble()
+        )
+        val status = when {
+            powerFault -> "POWER_FAULT"
+            !connected -> "OPEN"
+            estimate.moving -> "MOVING"
+            else -> "HOLDING"
+        }
+        val remainingBucket = (estimate.estimatedRemainingMillis + 50L) / 100L
+        val signature = listOf(
+            servoAngle, servoTargetAngle, servoCommandPulseMicros, remainingBucket, status
+        ).joinToString(":")
+        if (signature != lastServoTelemetrySignature) {
+            lastServoTelemetrySignature = signature
+            preferences.edit()
+                .putInt("device_servo_angle_deg", servoAngle)
+                .putFloat("device_servo_position_deg", servoPositionDegrees.toFloat())
+                .putInt("device_servo_target_angle_deg", servoTargetAngle)
+                .putInt("device_servo_command_pulse_us", servoCommandPulseMicros)
+                .putInt("device_servo_frame_period_us", NovalServoModel.FRAME_PERIOD_MICROS.toInt())
+                .putLong("device_servo_remaining_ms", estimate.estimatedRemainingMillis)
+                .putString("device_servo_motion_status", status)
+                .apply()
+        }
+        lastServoTelemetryNanos = nowNanos
+    }
+
+    /**
+     * The installed module is an active buzzer: HIGH turns it on, while tone()
+     * describes the GPIO square wave. Its internal oscillator—not this model—
+     * determines the acoustic pitch.
+     */
+    private fun publishBuzzerTelemetry(toneFrequencyHz: Int, digitalHigh: Boolean) {
+        val connected = preferences.getBoolean("device_buzzer_connected", false)
+        val powerFault = preferences.getBoolean("device_power_fault", false)
+        val safeFrequency = toneFrequencyHz.coerceAtLeast(0)
+        val waveform = NovalBuzzerModel.waveform(safeFrequency)
+        val driveActive = NovalBuzzerModel.isInputActive(digitalHigh, safeFrequency)
+        buzzerActive = connected && !powerFault && driveActive
+        val status = when {
+            powerFault -> "POWER_FAULT"
+            !connected -> "OPEN"
+            digitalHigh -> "DIGITAL"
+            safeFrequency == 0 -> "OFF"
+            !waveform.supported -> "OUT_OF_RANGE"
+            !driveActive -> "OFF"
+            else -> "TONE_SIGNAL"
+        }
+        val signature = listOf(
+            status, safeFrequency, waveform.periodMicros, waveform.highMicros,
+            waveform.lowMicros, waveform.dutyPercent, buzzerActive
+        ).joinToString(":")
+        if (signature == lastBuzzerTelemetrySignature) return
+        lastBuzzerTelemetrySignature = signature
+        preferences.edit()
+            .putString("device_buzzer_signal_status", status)
+            .putInt("device_buzzer_signal_frequency_hz", safeFrequency)
+            .putInt("device_buzzer_signal_period_us", waveform.periodMicros)
+            .putInt("device_buzzer_signal_high_us", waveform.highMicros)
+            .putInt("device_buzzer_signal_low_us", waveform.lowMicros)
+            .putInt("device_buzzer_signal_duty_percent", waveform.dutyPercent)
+            .putBoolean("device_buzzer_input_active", buzzerActive)
+            .apply()
     }
 
     @Synchronized fun resetAll() {
@@ -521,6 +646,13 @@ private class Noval3DRenderer(
         buzzerActive = false
         ledActive = false
         servoAngle = 0
+        servoPositionDegrees = 0.0
+        servoTargetAngle = 0
+        servoCommandPulseMicros = NovalServoModel.MIN_PULSE_MICROS
+        servoConnectedActive = false
+        servoMotionLastNanos = SystemClock.elapsedRealtimeNanos()
+        lastServoTelemetryNanos = 0L
+        publishBuzzerTelemetry(0, digitalHigh = false)
         oledLine1 = "NOVAL SIAP"
         oledLine2 = "Jarak: ${distanceCm} cm"
         saveState()
@@ -1301,6 +1433,7 @@ private class Noval3DRenderer(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val snapshot = synchronized(this) {
             syncSketchState()
+            advanceServoMotion()
             if (dirty || vertexBuffer == null) rebuildMesh()
             Pair(vertexBuffer, vertexCount)
         }
@@ -1367,7 +1500,9 @@ private class Noval3DRenderer(
         val pwm27Duty = if (pwm.has("27")) pwm.optInt("27", 0) else null
         val gpio25High = gpio.optInt("25", 0) != 0
         val gpio27High = gpio.optInt("27", 0) != 0
-        val gpio23High = gpio.optInt("23", 0) != 0 || tone.optInt("23", 0) > 0
+        val tone23Frequency = tone.optInt("23", 0).coerceAtLeast(0)
+        val digitalBuzzerHigh = pinModes.optString("23") == "OUTPUT" &&
+            gpio.optInt("23", 0) != 0
 
         // Pin output drives a load only while its net is connected and no incompatible
         // 3.3 V / 5 V power domains are shorted together.
@@ -1428,10 +1563,15 @@ private class Noval3DRenderer(
             .putFloat("device_led_npn_resistor_power_mw", npnLed.led.resistorPowerMilliwatts.toFloat())
             .putBoolean("device_led_npn_overcurrent", npnLed.led.overCurrent)
             .apply()
-        buzzerActive = !powerFault && gpio23High && preferences.getBoolean("device_buzzer_connected", false)
-        servoAngle = if (!powerFault && preferences.getBoolean("device_servo_connected", false)) {
-            json.optInt("servo", 0).coerceIn(0, 180)
-        } else 0
+        publishBuzzerTelemetry(tone23Frequency, digitalBuzzerHigh)
+        servoConnectedActive = !powerFault &&
+            preferences.getBoolean("device_servo_connected", false)
+        if (servoConnectedActive) {
+            val servoByPin = json.optJSONObject("servoByPin") ?: JSONObject()
+            val commandedAngle = servoByPin.optInt("18", json.optInt("servo", 0))
+            requestServoAngle(commandedAngle)
+        }
+        publishServoTelemetry()
 
         if (!powerFault && preferences.getBoolean("device_oled_connected", false)) {
             oledLine1 = json.optString("oled1", "NOVAL SIAP")
@@ -1640,7 +1780,7 @@ private class Noval3DRenderer(
                 m.box(x - width * 0.42f, bodyY - 0.02f, z, width * 0.22f, 0.08f, depth * 0.62f, Color.rgb(43, 106, 170))
                 m.box(x + width * 0.42f, bodyY - 0.02f, z, width * 0.22f, 0.08f, depth * 0.62f, Color.rgb(43, 106, 170))
                 m.cylinder(x, bodyY + 0.34f, z, 0.24f, 0.06f, 18, Color.rgb(228, 231, 220))
-                val servoRad = Math.toRadians(servoAngle.toDouble())
+                val servoRad = Math.toRadians(servoPositionDegrees)
                 val hornX = cos(servoRad).toFloat() * 0.39f
                 val hornZ = sin(servoRad).toFloat() * 0.39f
                 m.rod(x - hornX, bodyY + 0.41f, z - hornZ, x + hornX, bodyY + 0.41f, z + hornZ,

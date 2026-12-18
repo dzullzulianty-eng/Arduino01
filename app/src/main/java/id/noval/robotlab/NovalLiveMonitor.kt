@@ -54,8 +54,19 @@ internal object NovalLiveMonitor {
             else -> "IDLE"
         }
         val adc = preferences.getInt("analog_input_32", 0).coerceIn(0, 4095)
-        val servoAngle = servo.optInt("18", state.optInt("servo", 0)).coerceIn(0, 180)
-        val buzzerHz = tones.optInt("23", 0)
+        val servoAngle = preferences.getInt(
+            "device_servo_angle_deg", servo.optInt("18", state.optInt("servo", 0))
+        ).coerceIn(0, 180)
+        val servoTarget = preferences.getInt(
+            "device_servo_target_angle_deg", servo.optInt("18", state.optInt("servo", 0))
+        ).coerceIn(0, 180)
+        val servoPulseMicros = preferences.getInt("device_servo_command_pulse_us", 500)
+        val servoFrameMicros = preferences.getInt("device_servo_frame_period_us", 20_000)
+        val servoMotionStatus = preferences.getString("device_servo_motion_status", "OPEN") ?: "OPEN"
+        val buzzerHz = preferences.getInt("device_buzzer_signal_frequency_hz", tones.optInt("23", 0))
+        val buzzerPeriodMicros = preferences.getInt("device_buzzer_signal_period_us", 0)
+        val buzzerDutyPercent = preferences.getInt("device_buzzer_signal_duty_percent", 0)
+        val buzzerStatus = preferences.getString("device_buzzer_signal_status", "OPEN") ?: "OPEN"
         val powerFault = preferences.getBoolean("device_power_fault", false)
         val powerFaultMessage = preferences.getString("device_power_fault_message", "") ?: ""
         val dividerVoltage = preferences.getFloat("device_echo_divider_voltage_v", 0f).toDouble()
@@ -87,8 +98,16 @@ internal object NovalLiveMonitor {
         val line1 = (if (running) "RUN" else "STOP") +
             " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
         val line2 = "GPIO26 TRIG ${pin(26)} | GPIO34 ECHO $echoState | GPIO33 BTN $buttonState"
-        val line3 = "GPIO18 SERVO ${servoAngle}° | GPIO23 BUZZER ${if (buzzerHz > 0 || state.optBoolean("buzzer", false)) "ON" else "OFF"}" +
-            " | ADC32 $adc/4095\n" +
+        val buzzerLabel = when (buzzerStatus) {
+            "TONE_SIGNAL" -> "SIG ${buzzerHz}Hz/P${buzzerPeriodMicros}us ${buzzerDutyPercent}%"
+            "OUT_OF_RANGE" -> "${buzzerHz}Hz OUT OF RANGE"
+            "DIGITAL" -> "DIGITAL ON"
+            "OFF" -> "OFF"
+            "POWER_FAULT" -> "POWER FAULT"
+            else -> buzzerStatus
+        }
+        val line3 = "GPIO18 SERVO ${servoAngle}->${servoTarget}° P${servoPulseMicros}/${servoFrameMicros}us $servoMotionStatus" +
+            " | GPIO23 BUZZ $buzzerLabel | ADC32 $adc/4095\n" +
             "NET " + listOf(
                 net("OLED", "device_oled_connected"),
                 net("SONAR", "device_sensor_connected"),

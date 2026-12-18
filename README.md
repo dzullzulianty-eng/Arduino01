@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.0.0
+## Current development stage: 2.1.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -18,6 +18,17 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v2.1.0 — Respons gerak servo dan gelombang buzzer
+
+- Perintah `Servo.write()` / `servoWrite()` kini menjadi **target posisi**, bukan rotasi instan. Tanduk SG90 bergerak bertahap berdasarkan jam monotonik Android, terpisah dari kecepatan putaran `loop()`; ketika tab 3D dilanjutkan setelah jeda, delta waktu dibatasi agar tanduk tidak melompat jauh.
+- Model servo memetakan 0–180° ke pulsa generik 500–2500 µs dengan periode frame 20 ms (50 Hz). Sudut aktual, target, lebar pulsa, estimasi waktu tersisa, dan status MOVING/HOLDING/OPEN/POWER_FAULT tersedia pada Live Monitor.
+- Model kecepatan gerak edukatif memakai 500°/detik (sekitar 60° dalam 120 ms). Kalibrasi SG90 nyata dapat berbeda menurut tegangan, beban, varian, deadband, batas mekanis, dan kondisi gear; angka ini tidak menggantikan datasheet atau pengukuran unit fisik.
+- `tone(pin, frequency)` kini memiliki model gelombang kotak 50%: frekuensi sinyal, periode, waktu HIGH/LOW, dan pemeriksaan rentang 1–20.000 Hz. Monitor membedakan perintah TONE, digital HIGH, OFF, OPEN, POWER FAULT, dan frekuensi di luar rentang model.
+- Modul pada meja kerja adalah **buzzer aktif**. Gelombang GPIO adalah karakteristik sinyal kendali; osilator internal buzzer aktif menentukan nada akustiknya. NOVAL belum menghasilkan atau mengukur suara, SPL, pitch aktual, respons piezo, atau bentuk gelombang analog di terminal fisik.
+- Unit test baru mengunci pemetaan pulsa servo, pembatasan sudut, kecepatan gerak, waktu tempuh, periode frame, frekuensi buzzer, siklus HIGH/LOW, dan kondisi input yang tidak valid.
+
+**Batas model aktuator v2.1.0:** gerak servo berupa pendekatan sudut linier dengan kecepatan nominal tetap; belum menghitung torsi, inersia, beban, arus stall, tegangan drop, backlash, jitter PWM, batas mekanis per unit, atau kontrol posisi tertutup. Gelombang buzzer adalah model logika ideal dan tidak menghasilkan audio. Hasil simulasi bukan pengukuran hardware.
 
 ## v2.0.0 — Model semikonduktor LED dan transistor NPN
 
