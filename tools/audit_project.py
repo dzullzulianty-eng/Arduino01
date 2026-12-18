@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 27' in gradle and 'versionName = "2.1.0"' in gradle,
-            "Android project version should be 2.1.0")
+    require('versionCode = 28' in gradle and 'versionName = "2.2.0"' in gradle,
+            "Android project version should be 2.2.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -277,6 +277,8 @@ def audit_android_and_docs() -> None:
     servo_tests = read("app/src/test/java/id/noval/robotlab/NovalServoModelTest.kt")
     buzzer_model = read("app/src/main/java/id/noval/robotlab/NovalBuzzerModel.kt")
     buzzer_tests = read("app/src/test/java/id/noval/robotlab/NovalBuzzerModelTest.kt")
+    transient_model = read("app/src/main/java/id/noval/robotlab/NovalTransientElectricalModel.kt")
+    transient_tests = read("app/src/test/java/id/noval/robotlab/NovalTransientElectricalModelTest.kt")
     live_monitor = read("app/src/main/java/id/noval/robotlab/NovalLiveMonitor.kt")
     pwm_model = read("app/src/main/java/id/noval/robotlab/NovalPwmModel.kt")
     pwm_tests = read("app/src/test/java/id/noval/robotlab/NovalPwmModelTest.kt")
@@ -509,8 +511,37 @@ def audit_android_and_docs() -> None:
             and "device_servo_motion_status" in live_monitor
             and "device_buzzer_signal_period_us" in live_monitor,
             "Live monitor must show actual servo position and buzzer waveform telemetry")
-    require("maxLines = 9" in sketch_ui and "dp(136)" in sketch_ui,
-            "Sketch IDE live monitor must fit all nine electrical diagnostics rows")
+    for marker in ("MIN_CAPACITANCE_FARADS", "MAX_CAPACITANCE_FARADS",
+                   "fun stepBackwardEuler", "capacitanceFarads / dtSeconds",
+                   "currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds",
+                   "storedEnergyMilliJoules"):
+        require(marker in transient_model, f"Transient RC solver missing: {marker}")
+    for marker in ("rcChargingFirstBackwardEulerStepMatchesCompanionModel",
+                   "rcChargingIsMonotonicAndApproachesSupplyWithoutOvershoot",
+                   "rcDischargeUsesStoredCapacitorVoltageAndCorrectCurrentDirection",
+                   "capacitorRetainsChargeWhenNoLeakagePathExists",
+                   "twoCapacitorsShareTheSameNodalNetwork",
+                   "capacitorWithoutVoltageReferenceIsMarkedFloating",
+                   "invalidCapacitanceAndInvalidPreviousStateAreRejected",
+                   "invalidOrExtremeTimeStepsAreRejected",
+                   "capacitorNodeShortMarksBranchAsBypassed"):
+        require(marker in transient_tests, f"Transient RC regression test missing: {marker}")
+    require('CAPACITOR("Kapasitor C1 • 100µF"' in scene3d
+            and 'Triple("cap-plus"' in scene3d and 'Triple("cap-minus"' in scene3d,
+            "3D workbench must expose a polarized capacitor with two distinct terminals")
+    require("advanceTransientCircuit()" in scene3d
+            and "NovalTransientElectricalModel.stepBackwardEuler" in scene3d
+            and "buildUnionFind()" in scene3d
+            and "previousCapacitorVoltages" in scene3d,
+            "RC transient solver must consume live circuit topology and retain charge state")
+    for field in ("device_transient_c1_status", "device_transient_c1_voltage_v",
+                  "device_transient_c1_current_ma", "device_transient_c1_energy_mj"):
+        require(field in scene3d, f"Transient capacitor telemetry missing: {field}")
+    require("RC C1:" in live_monitor and "CHARGING" in live_monitor
+            and "DISCHARGING" in live_monitor and "REVERSED" in live_monitor,
+            "Live monitor must expose RC capacitor state and safety diagnostics")
+    require("maxLines = 10" in sketch_ui and "dp(150)" in sketch_ui,
+            "Sketch IDE live monitor must fit the RC diagnostics row")
     require("MAX_DISTANCE_CM" in scene3d and "temperatureSlider" in scene3d
             and 'putFloat("air_temp_c"' in scene3d,
             "3D workbench must expose the 2–400 cm HC-SR04 distance and ambient temperature controls")
@@ -522,7 +553,9 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.1.0" in readme
+    require("Current development stage: 2.2.0" in readme
+            and "Solver transien RC dan kapasitor nyata" in readme
+            and "Batas model transien v2.2.0" in readme
             and "Respons gerak servo dan gelombang buzzer" in readme
             and "Batas model aktuator v2.1.0" in readme
             and "Model semikonduktor LED dan transistor NPN" in readme
@@ -536,6 +569,10 @@ def audit_android_and_docs() -> None:
             "README must document 3D cable and circuit checks")
     require("Meja kerja 3D" in readme and "collision" in readme.lower(),
             "README must document 3D placement and collision behavior")
+    require("Contoh latihan RC C1 100 µF" in readme
+            and "Backward Euler" in readme
+            and "RC C1" in readme,
+            "README must document the transient RC lesson and limitations")
     for name, content in (("README.md", readme), ("wokwi/README.md", wokwi_readme)):
         require("GPIO26" in content, f"{name}: GPIO26 trigger mapping missing")
         require("1.5 kΩ" in content or "1.5k" in content,
