@@ -421,6 +421,7 @@ private class Noval3DRenderer(
     private val previousCapacitorVoltages = mutableMapOf<String, Double>()
     private var transientCapacitorVoltage = 0.0
     private var transientCapacitorCurrentMilliAmps = 0.0
+    private var transientCapacitorLeakageCurrentMilliAmps = 0.0
     private var transientCapacitorEnergyMilliJoules = 0.0
     private var transientCapacitorStatus = "OPEN"
     private var buzzerActive = false
@@ -439,6 +440,9 @@ private class Noval3DRenderer(
             "device_transient_c1_voltage_v", 0f
         ).toDouble().coerceIn(-100.0, 100.0)
         transientCapacitorVoltage = previousCapacitorVoltages["C1"] ?: 0.0
+        transientCapacitorLeakageCurrentMilliAmps = preferences.getFloat(
+            "device_transient_c1_leakage_ma", 0f
+        ).toDouble()
         loadState()
         publishElectricalModel()
     }
@@ -670,6 +674,7 @@ private class Noval3DRenderer(
         previousCapacitorVoltages["C1"] = 0.0
         transientCapacitorVoltage = 0.0
         transientCapacitorCurrentMilliAmps = 0.0
+        transientCapacitorLeakageCurrentMilliAmps = 0.0
         transientCapacitorEnergyMilliJoules = 0.0
         transientCapacitorStatus = "OPEN"
         transientCircuitRevision = -1L
@@ -679,6 +684,7 @@ private class Noval3DRenderer(
         preferences.edit()
             .putFloat("device_transient_c1_voltage_v", 0f)
             .putFloat("device_transient_c1_current_ma", 0f)
+            .putFloat("device_transient_c1_leakage_ma", 0f)
             .putFloat("device_transient_c1_energy_mj", 0f)
             .putString("device_transient_c1_status", "OPEN")
             .apply()
@@ -1632,7 +1638,9 @@ private class Noval3DRenderer(
             nodeA = node("cap-plus"),
             nodeB = node("cap-minus"),
             capacitanceFarads = 100e-6,
-            initialVoltageVolts = 0.0
+            initialVoltageVolts = 0.0,
+            // Generic illustrative leakage path, not a measured C1 datasheet value.
+            leakageResistanceOhms = 1_000_000.0
         )
         val previous = previousCapacitorVoltages["C1"]
             ?: preferences.getFloat("device_transient_c1_voltage_v", 0f).toDouble()
@@ -1646,6 +1654,7 @@ private class Noval3DRenderer(
         val point = result.capacitors["C1"]
         val solvedVoltage = point?.voltageVolts
         val solvedCurrent = point?.currentMilliAmps
+        val solvedLeakageCurrent = point?.leakageCurrentMilliAmps
         val solvedEnergy = point?.storedEnergyMilliJoules
 
         transientCapacitorStatus = when {
@@ -1656,7 +1665,8 @@ private class Noval3DRenderer(
                 "INVALID"
             point == null -> "INVALID"
             point.status != "SOLVED" -> point.status
-            solvedVoltage == null || solvedCurrent == null || solvedEnergy == null -> "INVALID"
+            solvedVoltage == null || solvedCurrent == null ||
+                solvedLeakageCurrent == null || solvedEnergy == null -> "INVALID"
             solvedVoltage < -0.10 -> "REVERSED"
             solvedVoltage > 6.3 + 1e-6 -> "OVER_VOLTAGE"
             solvedCurrent > 0.02 -> "CHARGING"
@@ -1668,6 +1678,7 @@ private class Noval3DRenderer(
             previousCapacitorVoltages["C1"] = solvedVoltage
             transientCapacitorVoltage = solvedVoltage
             transientCapacitorCurrentMilliAmps = solvedCurrent ?: 0.0
+            transientCapacitorLeakageCurrentMilliAmps = solvedLeakageCurrent ?: 0.0
             transientCapacitorEnergyMilliJoules = solvedEnergy ?: 0.0
         }
         publishTransientCapacitorTelemetry()
@@ -1676,6 +1687,7 @@ private class Noval3DRenderer(
     private fun publishTransientCapacitorTelemetry(force: Boolean = false) {
         val voltage = transientCapacitorVoltage
         val current = transientCapacitorCurrentMilliAmps
+        val leakageCurrent = transientCapacitorLeakageCurrentMilliAmps
         val energy = transientCapacitorEnergyMilliJoules
         val now = SystemClock.elapsedRealtimeNanos()
         if (!force && now - lastTransientTelemetryNanos < 100_000_000L) return
@@ -1684,6 +1696,7 @@ private class Noval3DRenderer(
             .putString("device_transient_c1_status", transientCapacitorStatus)
             .putFloat("device_transient_c1_voltage_v", voltage.toFloat())
             .putFloat("device_transient_c1_current_ma", current.toFloat())
+            .putFloat("device_transient_c1_leakage_ma", leakageCurrent.toFloat())
             .putFloat("device_transient_c1_energy_mj", energy.toFloat())
             .putFloat("device_transient_c1_capacitance_uf", 100f)
             .putInt("device_transient_step_us", lastTransientStepMicros.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
