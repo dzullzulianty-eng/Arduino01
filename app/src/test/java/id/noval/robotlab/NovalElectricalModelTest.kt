@@ -177,4 +177,30 @@ class NovalElectricalModelTest {
         assertEquals(6.25, result.branches["R1"]!!.powerMilliwatts!!, 1e-9)
         assertEquals(6.25, result.branches["R2"]!!.powerMilliwatts!!, 1e-9)
     }
+
+    @Test
+    fun dcSolverCanExposeAnUnprotectedFiveVoltEchoInput() {
+        val result = NovalElectricalModel.solveDcNetwork(
+            voltageSources = listOf(DcVoltageSource("GPIO34", 5.0, "HC-SR04 ECHO HIGH")),
+            resistors = emptyList()
+        )
+        val inputVoltage = result.nodeVoltages["GPIO34"]
+        assertNotNull(inputVoltage)
+        assertEquals(5.0, inputVoltage!!, 1e-9)
+        assertTrue(inputVoltage > 3.3)
+    }
+
+    @Test
+    fun dcSolverAllowsTwoSupplyRailsToBeResistorConnectedWithoutCallingItAShort() {
+        val result = NovalElectricalModel.solveDcNetwork(
+            voltageSources = listOf(
+                DcVoltageSource("VIN5V", 5.0, "VIN/5V"),
+                DcVoltageSource("V3V3", 3.3, "ESP32 3V3")
+            ),
+            resistors = listOf(DcResistor("R", "VIN5V", "V3V3", 1_000.0))
+        )
+        assertTrue(result.sourceConflicts.isEmpty())
+        assertEquals(1.7, abs(result.branches["R"]!!.currentMilliAmps!!), 1e-9)
+        assertEquals(2.89, result.branches["R"]!!.powerMilliwatts!!, 1e-9)
+    }
 }
