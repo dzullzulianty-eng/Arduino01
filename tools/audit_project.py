@@ -176,12 +176,16 @@ def audit_android_and_docs() -> None:
     scene3d = read("app/src/main/java/id/noval/robotlab/Noval3DActivity.kt")
     gradle = read("app/build.gradle.kts")
     manifest = read("app/src/main/AndroidManifest.xml")
+    firmware_ui = read("app/src/main/java/id/noval/robotlab/Esp32FirmwareActivity.kt")
+    firmware_flasher = read("app/src/main/java/id/noval/robotlab/Esp32RomFlasher.kt")
+    firmware_workflow = read(".github/workflows/esp32-firmware.yml")
+    firmware_packager = read("tools/package_esp32_firmware.py")
     readme = read("README.md")
     wokwi_readme = read("wokwi/README.md")
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 11' in gradle and 'versionName = "1.0.0"' in gradle,
+    require('versionCode = 12' in gradle and 'versionName = "1.1.0"' in gradle,
             "Android project version should be 1.0.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
@@ -211,6 +215,19 @@ def audit_android_and_docs() -> None:
             "NPN custom chip switch code missing")
     require('android:label="NOVAL Robot Lab"' in manifest,
             "Android app label mismatch")
+    require('.Esp32FirmwareActivity' in manifest and 'android.hardware.usb.host' in manifest,
+            "USB OTG firmware activity/host feature is missing")
+    require("usb-serial-for-android:3.12.0" in read("app/build.gradle.kts"),
+            "USB serial transport dependency is missing")
+    require("noval-esp32-flash-bundle-v1" in firmware_ui and "SHA-256" in firmware_ui,
+            "Firmware bundle format or checksum validation is missing")
+    require("CMD_FLASH_BEGIN" in firmware_flasher and "CMD_FLASH_DATA" in firmware_flasher
+            and "CMD_SPI_FLASH_MD5" in firmware_flasher,
+            "ESP32 ROM flash protocol or MD5 verification is missing")
+    require("arduino-cli compile" in firmware_workflow and "esp32:esp32:esp32" in firmware_workflow,
+            "Real Arduino ESP32 compile workflow is missing")
+    require("bootloader.bin" in firmware_packager and "partitions.bin" in firmware_packager,
+            "Multi-image ESP32 firmware bundler is missing")
     require('.Noval3DActivity' in manifest and 'android:glEsVersion="0x00020000"' in manifest,
             "Native OpenGL ES 2.0 3D activity must be declared in the manifest")
     require('android:screenOrientation="landscape"' in manifest,
@@ -244,10 +261,12 @@ def audit_android_and_docs() -> None:
             "Virtual runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.0.0" in readme,
+    require("Current development stage: 1.1.0" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")
+    require("FLASH ESP32" in readme and "USB OTG" in readme and "Build ESP32 firmware" in readme,
+            "README must document ESP32 physical firmware build and flash workflow")
     require("Kabel jumper 3D" in readme and "Pemeriksaan 3D menguji" in readme,
             "README must document 3D cable and circuit checks")
     require("Meja kerja 3D" in readme and "collision" in readme.lower(),

@@ -65,7 +65,7 @@ class ArduinoSketchActivity : Activity() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(43)))
 
         val notice = TextView(this).apply {
-            text = "MODE VIRTUAL • Menjalankan subset Arduino C++ di HP. Ekspor .ino untuk firmware ESP32 fisik."
+            text = "MODE VIRTUAL • BUILD/RUN menguji subset di HP. FLASH ESP32 memasang paket firmware fisik hasil Arduino build."
             setTextColor(Color.rgb(244, 195, 91))
             textSize = 10f
             setPadding(dp(10), dp(5), dp(10), dp(5))
@@ -131,6 +131,10 @@ class ArduinoSketchActivity : Activity() {
         actionRow.addView(makeButton("EKSPOR .INO") {
             saveSource()
             exportSketch()
+        }, lp())
+        actionRow.addView(makeButton("FLASH ESP32") {
+            saveSource()
+            startActivity(Intent(this, Esp32FirmwareActivity::class.java))
         }, lp())
         actions.addView(actionRow)
         root.addView(actions, LinearLayout.LayoutParams(-1, dp(44)))

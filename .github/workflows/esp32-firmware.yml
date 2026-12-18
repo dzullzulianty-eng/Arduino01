@@ -1,0 +1,79 @@
+name: Build ESP32 firmware
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "examples/**/*.ino"
+      - "firmware/**/*.ino"
+      - "tools/package_esp32_firmware.py"
+      - ".github/workflows/esp32-firmware.yml"
+  workflow_dispatch:
+    inputs:
+      sketch_directory:
+        description: "Folder sketch .ino di repository"
+        required: true
+        default: "examples/ESP32_NOVAL_ObstacleDemo"
+
+permissions:
+  contents: read
+
+jobs:
+  build-firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SKETCH_DIRECTORY: ${{ github.event.inputs.sketch_directory || 'examples/ESP32_NOVAL_ObstacleDemo' }}
+      ESP32_CORE_VERSION: "3.3.12"
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Validate selected sketch directory
+        shell: bash
+        run: |
+          case "$SKETCH_DIRECTORY" in
+            /*|*..*) echo "Invalid sketch path"; exit 1 ;;
+          esac
+          test -d "$SKETCH_DIRECTORY"
+          find "$SKETCH_DIRECTORY" -maxdepth 1 -name '*.ino' -print -quit | grep -q .
+
+      - name: Install Arduino CLI
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/arduino-cli" version
+
+      - name: Install ESP32 Arduino core and libraries
+        shell: bash
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@${ESP32_CORE_VERSION}"
+          arduino-cli lib install "ESP32Servo"
+          arduino-cli lib install "Adafruit GFX Library"
+          arduino-cli lib install "Adafruit SSD1306"
+
+      - name: Compile real ESP32 firmware
+        shell: bash
+        run: |
+          mkdir -p build/esp32
+          arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir build/esp32 "$SKETCH_DIRECTORY"
+
+      - name: Package bootloader, partitions and application
+        shell: bash
+        run: |
+          BOOT_APP0="$(find "$HOME/.arduino15/packages/esp32/hardware/esp32" -path '*/tools/partitions/boot_app0.bin' | sort -V | tail -n 1)"
+          test -n "$BOOT_APP0"
+          python tools/package_esp32_firmware.py             --output-dir build/esp32             --boot-app0 "$BOOT_APP0"             --fqbn esp32:esp32:esp32             --output build/NOVAL-ESP32-Firmware.zip
+          sha256sum build/NOVAL-ESP32-Firmware.zip
+
+      - name: Upload firmware bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVAL-ESP32-Firmware
+          path: build/NOVAL-ESP32-Firmware.zip
+          if-no-files-found: error
+          retention-days: 30

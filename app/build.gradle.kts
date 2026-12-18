@@ -11,8 +11,8 @@ android {
         applicationId = "id.noval.robotlab"
         minSdk = 24
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.0.0"
+        versionCode = 12
+        versionName = "1.1.0"
     }
 
     compileOptions {
@@ -22,4 +22,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    implementation("com.github.mik3y:usb-serial-for-android:3.12.0")
 }
