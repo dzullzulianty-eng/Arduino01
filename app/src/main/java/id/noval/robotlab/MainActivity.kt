@@ -113,7 +113,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private fun stroke(color: Int, width: Float = 1f) { p.color = color; p.style = Paint.Style.STROKE; p.strokeWidth = width }
     private fun rr(c: Canvas, r: RectF, radius: Float, color: Int, outline: Int? = null) {
         fill(color); c.drawRoundRect(r, radius, radius, p)
-        if (outline != null) { stroke(outline); c.drawRoundRect(r, dp(radius), dp(radius), p) }
+        if (outline != null) { stroke(outline); c.drawRoundRect(r, radius, radius, p) }
     }
     private fun txt(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
         fill(color); p.textSize = size; p.typeface = if (bold) android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) else android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
