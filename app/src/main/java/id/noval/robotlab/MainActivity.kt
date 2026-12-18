@@ -407,7 +407,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 val board = rect(x + w * .30f, y + 49f, x + w * .70f, y + m.height - 39f)
                 rr(c, board, 4f, Color.rgb(30, 110, 133), Color.rgb(93, 183, 196))
                 for (i in 0..1) {
-                    val cx = board.left + 26f + i * (board.width - 52f)
+                    val cx = board.left + 26f + i * (board.width() - 52f)
                     fill(Color.rgb(150, 161, 166)); c.drawCircle(cx, board.centerY(), 18f, p)
                     stroke(Color.rgb(220, 225, 225), 2f); c.drawCircle(cx, board.centerY(), 15f, p)
                     stroke(Color.rgb(92, 103, 111), 1f); c.drawCircle(cx, board.centerY(), 10f, p)
