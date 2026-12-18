@@ -297,6 +297,9 @@ def audit_android_and_docs() -> None:
     require("setupDelay" in sketch_engine and "handler.postDelayed(loopTask" in sketch_engine
             and "requestedGeneration" in sketch_engine,
             "Sketch setup delays and cancellation generation must be honored")
+    require("sketch_runtime_status" in sketch_engine and "runtimeStatus.startsWith(\"ERROR\")" in sketch_ui
+            and "runtimeStatus.startsWith(\"STARTING\")" in sketch_ui,
+            "Sketch editor must expose asynchronous STARTING/RUNNING/STOPPED/ERROR lifecycle status")
     require("NovalGpioLogic.initialLevel(normalized)" in sketch_engine,
             "Sketch GPIO mode changes must initialize the correct pull/output logic level")
     require("NovalHcSr04Model.measurePulseMicros" in sketch_engine
