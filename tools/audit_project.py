@@ -514,7 +514,7 @@ def audit_android_and_docs() -> None:
     for marker in ("MIN_CAPACITANCE_FARADS", "MAX_CAPACITANCE_FARADS",
                    "fun digitalOutputVoltage", "fun stepBackwardEuler", "capacitanceFarads / dtSeconds",
                    "leakageResistanceOhms", "leakageConductance",
-                   "leakageCurrentAmps = capacitor.leakageResistanceOhms",
+                   "val leakageCurrentAmps = capacitor.leakageResistanceOhms?.let { voltage / it } ?: 0.0",
                    "currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds",
                    "storedEnergyMilliJoules", "TransientResistorResult",
                    "powerMilliwatts = drop * drop / resistor.resistanceOhms * 1_000.0"):
