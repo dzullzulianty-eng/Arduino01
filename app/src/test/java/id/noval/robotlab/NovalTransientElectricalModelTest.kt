@@ -115,8 +115,8 @@ class NovalTransientElectricalModelTest {
         assertTrue(point.currentMilliAmps!! < 0.0)
         assertTrue(point.leakageCurrentMilliAmps!! > 0.0)
         assertEquals(
-            -point.currentMilliAmps,
-            point.leakageCurrentMilliAmps,
+            -point.currentMilliAmps!!,
+            point.leakageCurrentMilliAmps!!,
             1e-9
         )
     }
