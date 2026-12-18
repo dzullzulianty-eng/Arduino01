@@ -1,81 +1,70 @@
 # NOVAL Robot Lab — Native Android Simulator
 
-NOVAL Robot Lab is a native Android project for learning to assemble an ESP32-WROOM-32 robot. The interface is written in Kotlin and Canvas; it is **not an HTML/browser app**.
+NOVAL Robot Lab is a native Android application project for learning to assemble an ESP32-WROOM-32 robot. The interface is drawn in Kotlin with Android Canvas; it is **not an HTML or browser application**.
 
-## Current development stage: 0.2
+## Current development stage: 0.3.0
 
-### Native app features
-- ESP32-style board and virtual jumper wiring.
-- Wiring validation against a 15-connection NOVAL training circuit.
-- Dedicated **SIMULASI** screen with adjustable virtual HC-SR04 distance (5–200 cm).
-- Demo behavior: after all 15 expected connections are correct, below 20 cm the simulated OLED reports an obstacle, the servo changes to 90°, and the buzzer module turns on; at 20 cm or more, the servo returns to 0° and the buzzer turns off.
-- Manual servo and buzzer test controls.
-- OLED-like status display and a simple simulation log.
+### Native Android application
+- A more detailed top-view illustration of a 30-pin ESP32 DevKit V1 reference board, including the ESP-WROOM-32 shield, USB connector, EN/BOOT buttons, mounting holes, and pin labels.
+- Recognizable 2D component artwork for an SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, 3-pin active buzzer module, regulated 5 V supply, and resistor divider.
+- Tap-to-connect virtual jumper terminals, a connected-wire list, wire removal, reset, and a circuit checker.
+- After checking, correct training wires are shown green and extra/incorrect wires red.
+- A SIMULASI screen with adjustable HC-SR04 distance, OLED-like output, servo angle, buzzer state, and a behavior log.
+- Improved text positioning on high-density Android displays.
 
-### Important distinction
-The in-app **RUN DEMO** runs the built-in Kotlin behavior model. It does not compile or execute arbitrary Arduino C++ sketches and is not a cycle-accurate ESP32 emulator. A real Arduino sketch is included separately under examples/ESP32_NOVAL_ObstacleDemo/ so it can be opened in Arduino IDE or adapted for Wokwi. The native app's Kotlin demo is intentionally labeled as a behavior demo, not real firmware execution. For actual ESP32 Arduino firmware execution, the repository now also includes a separate Wokwi project in the wokwi/ folder.
+**Board variation warning:** the illustration follows a common 30-pin ESP32 DevKit V1 layout. ESP32 development-board clones can have different pin orders, labels, or USB connectors. Always compare the actual board silkscreen and vendor pinout before wiring a physical board.
 
+### 18-connection NOVAL training circuit
 
-## Run actual ESP32 firmware with Wokwi
+The training exercise includes an OLED, HC-SR04, a 1 kΩ / 2 kΩ ECHO divider, SG90 servo, 3-pin active buzzer module, and a separate regulated 5 V servo supply.
 
-The repository includes a Wokwi project with an ESP32 DevKit V1, HC-SR04 sensor, SSD1306 OLED, servo, buzzer, and an ECHO voltage-divider network:
+| # | From | To | Purpose |
+|---:|---|---|---|
+| 1 | ESP32 3V3 | OLED VCC | OLED supply |
+| 2 | ESP32 GND | OLED GND | OLED ground |
+| 3 | GPIO21 | OLED SDA | I²C data |
+| 4 | GPIO22 | OLED SCL | I²C clock |
+| 5 | ESP32 VIN/5V | HC-SR04 VCC | Sensor supply |
+| 6 | ESP32 GND2 | HC-SR04 GND | Sensor ground |
+| 7 | GPIO5 | HC-SR04 TRIG | Trigger signal |
+| 8 | HC-SR04 ECHO | 1 kΩ resistor input | Start of voltage divider |
+| 9 | 1 kΩ output | 2 kΩ resistor input | Divider midpoint jumper |
+| 10 | Divider midpoint | GPIO34 | Protected echo input |
+| 11 | 2 kΩ resistor output | ESP32 GND2 | Divider ground |
+| 12 | External regulated +5 V | SG90 VCC | Servo supply |
+| 13 | External supply GND | SG90 GND | Servo ground |
+| 14 | External supply GND | ESP32 GND2 | Common ground |
+| 15 | GPIO18 | SG90 SIGNAL | Servo PWM control |
+| 16 | ESP32 3V3 | Active buzzer VCC | Buzzer module supply |
+| 17 | ESP32 GND | Active buzzer GND | Buzzer ground |
+| 18 | GPIO23 | Active buzzer IN | Buzzer control |
 
-- Project instructions: wokwi/README.md
-- Circuit: wokwi/diagram.json
-- Arduino firmware: wokwi/sketch.ino
-- Libraries: wokwi/libraries.txt
+The expected ECHO divider is **1 kΩ in series** from HC-SR04 ECHO to the midpoint and **2 kΩ from the midpoint to GND**. With a nominal 5 V ECHO signal, the ideal unloaded midpoint is approximately 3.33 V. The app checks these exact 18 jumper connections for this learning exercise; it is not yet a general-purpose circuit solver and does not calculate arbitrary voltage/current networks.
 
-Open Wokwi in Chrome on Android, create a new ESP32 project, and replace its diagram/sketch files with the versions in the wokwi/ folder. Install the listed libraries, then press Run. The HC-SR04 part can be selected during simulation to change its virtual distance.
+### Electrical safety
+- ESP32 GPIOs are **not 5 V tolerant**. Never connect HC-SR04 ECHO directly to GPIO34. Use the 1 kΩ / 2 kΩ divider or a suitable logic-level shifter.
+- GPIO34, GPIO35, GPIO36, and GPIO39 are input-only pins on the ESP32. Do not use them as outputs.
+- Power the SG90 from a suitable regulated external 5 V supply. Join the supply ground to ESP32 ground. Do not assume the DevKit's USB/5 V rail can provide the servo's peak current.
+- Use a 3-pin active buzzer module for the native training circuit. A bare buzzer or a passive two-pin piezo is a different component.
+- Virtual green status only means the training exercise's expected wire pairs match. It is not proof that a physical circuit is safe.
 
-Wokwi documents ESP32 Arduino Core simulation and these virtual components; see the [ESP32 simulation guide](https://docs.wokwi.com/guides/esp32), [diagram format](https://docs.wokwi.com/diagram-format), [HC-SR04 part](https://docs.wokwi.com/parts/wokwi-hc-sr04), [SSD1306 part](https://docs.wokwi.com/parts/board-ssd1306), [servo part](https://docs.wokwi.com/parts/wokwi-servo), and [buzzer part](https://docs.wokwi.com/parts/wokwi-buzzer).
+### Simulation limits
+The in-app **RUN DEMO** executes a built-in Kotlin behavior model. It does not compile arbitrary Arduino C++ code and is not a cycle-accurate ESP32 processor emulator. Its sensor value and actuator outputs are virtual.
 
-## Example Arduino firmware
+For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `wokwi/`:
+- Instructions: [wokwi/README.md](wokwi/README.md)
+- Circuit: [wokwi/diagram.json](wokwi/diagram.json)
+- Arduino firmware: [wokwi/sketch.ino](wokwi/sketch.ino)
+- Libraries: [wokwi/libraries.txt](wokwi/libraries.txt)
 
-File: examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino
+The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino](examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino).
 
-Required libraries:
-- ESP32Servo
-- Adafruit GFX Library
-- Adafruit SSD1306
-
-The sketch reads an HC-SR04 distance, drives an SG90 servo, controls a 3-pin active-buzzer module, and displays status on an SSD1306 OLED.
-
-## 15-connection training circuit
-
-| Source | Destination | Purpose |
-| --- | --- | --- |
-| ESP32 3V3 | OLED VCC | OLED power |
-| ESP32 GND | OLED GND | OLED ground |
-| GPIO21 | OLED SDA | I²C data |
-| GPIO22 | OLED SCL | I²C clock |
-| ESP32 VIN5V | HC-SR04 VCC | Sensor supply |
-| ESP32 GND2 | HC-SR04 GND | Sensor ground |
-| GPIO5 | HC-SR04 TRIG | Trigger |
-| GPIO34 | HC-SR04 ECHO SAFE | Echo through divider/level shifter |
-| External regulated +5V | Servo VCC | Servo power |
-| External supply GND | Servo GND | Servo ground |
-| External supply GND | ESP32 GND2 | Common ground |
-| GPIO18 | Servo SIGNAL | Servo control |
-| ESP32 3V3 | Buzzer module VCC | Buzzer module power |
-| ESP32 GND | Buzzer module GND | Buzzer ground |
-| GPIO23 | Buzzer module IN | Buzzer control |
-
-The wiring checker expects these 15 connections for the sample circuit. RUN DEMO is blocked until all 15 are connected correctly. It checks this one learning exercise; it is not yet a general-purpose electrical rule engine.
-
-## Electrical safety
-
-- ESP32 GPIO pins are **not 5V tolerant**. HC-SR04 ECHO must pass through a voltage divider or level shifter before GPIO34. A divider can use 1 kΩ from ECHO to the GPIO node and 2 kΩ from the GPIO node to GND, producing approximately 3.3 V from a 5 V signal.
-- Power the SG90 from a suitable regulated external 5 V supply. Connect that supply's ground to ESP32 ground. Do not assume the ESP32 board's 5 V rail can handle servo current.
-- Use a **3-pin active buzzer module** with VCC, GND, and IN. Do not connect a bare high-current buzzer directly to an ESP32 GPIO.
-- Never treat the virtual green result as proof that a physical circuit is electrically safe.
-
-## Build APK
-
-The GitHub Actions workflow builds a debug APK on each push to main.
+### Build APK
+The GitHub Actions workflow builds a debug APK on each push to `main`.
 
 1. Open the repository's **Actions** tab.
 2. Select the latest **Build NOVAL Android APK** run.
-3. Download artifact **NOVAL-Robot-Lab-debug-apk**.
+3. Download the `NOVAL-Robot-Lab-debug-apk` artifact.
 4. Extract the ZIP on Android and install the APK. Android may ask permission to install from that source.
 
 Repository: https://github.com/dzullzulianty-eng/Arduino01

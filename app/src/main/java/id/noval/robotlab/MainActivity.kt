@@ -125,7 +125,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     }
     private fun txt(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
         fill(color); p.textSize = size; p.typeface = if (bold) android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) else android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-        c.drawText(s, dp(x), dp(y), p)
+        c.drawText(s, x, y, p)
     }
     private fun centerTxt(c: Canvas, s: String, r: RectF, size: Float, color: Int, bold: Boolean = true) {
         fill(color); p.textSize = size; p.typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
@@ -456,8 +456,13 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         c.drawLine(cx + 30f, cy, cx + 45f, cy, p)
         val body = rect(cx - 30f, cy - 4.5f, cx + 30f, cy + 4.5f)
         rr(c, body, 4f, Color.rgb(205, 180, 129), Color.rgb(236, 218, 177))
-        for (offset in listOf(-14f, -5f, 5f, 14f)) {
-            fill(when (offset) { -14f -> Color.rgb(115, 69, 39); -5f -> Color.rgb(193, 69, 44); 5f -> Color.rgb(41, 47, 48); else -> Color.rgb(197, 157, 61) })
+        val bands = if (label.startsWith("1")) {
+            listOf(Color.rgb(115, 69, 39), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+        } else {
+            listOf(Color.rgb(185, 55, 42), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+        }
+        listOf(-14f, -5f, 5f, 14f).forEachIndexed { index, offset ->
+            fill(bands[index])
             c.drawRect(cx + offset - 1.2f, body.top, cx + offset + 1.2f, body.bottom, p)
         }
         txt(c, label, cx - 12f, cy + 13f, 6f, Color.rgb(221, 232, 220), true)
