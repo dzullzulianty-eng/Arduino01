@@ -24,6 +24,12 @@ This folder contains a Wokwi-ready project that compiles and runs the ESP32 Ardu
 - ESP32 GPIO33 -> normally-open pushbutton -> GND (`INPUT_PULLUP`; pressed = LOW)
 - The virtual VIN rail powers the HC-SR04, servo, and low-current LED load in this Wokwi-only diagram. The custom NPN chip is a digital on/off approximation, not an analog transistor model; it does not calculate base current, gain, saturation voltage, heat, or arbitrary load limits.
 
+## Use the native Wokwi MCU runtime
+
+The Android app's Kotlin RUN mode is a bounded teaching interpreter. It does not load an ESP32 ELF/BIN, emulate Xtensa instructions, run FreeRTOS, or execute arbitrary Arduino libraries.
+
+For firmware-level simulation, this Wokwi project uses the Wokwi ESP32 virtual MCU. Open Wokwi in Chrome, create an ESP32 project, copy `diagram.json`, `sketch.ino`, `libraries.txt`, `noval-npn.chip.json`, and `noval-npn.chip.c`, then run it. This executes Arduino firmware on a virtual MCU rather than the app's Kotlin interpreter. It is an online simulator, not an embedded runtime inside NOVAL.
+
 ## Important differences from physical NOVAL
 
 Wokwi's two-pin buzzer represents a passive piezo, so this sketch uses tone()/noTone(). The physical prototype sketch in examples/ESP32_NOVAL_ObstacleDemo uses a 3-pin active buzzer module with VCC/GND/IN and digitalWrite().

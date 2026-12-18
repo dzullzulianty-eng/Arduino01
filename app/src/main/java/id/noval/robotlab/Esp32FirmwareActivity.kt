@@ -19,7 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialPort
-import com.hoho.android.usbserial.util.UsbSerialProber
+import com.hoho.android.usbserial.driver.UsbSerialProber
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -27,7 +27,7 @@ import java.util.zip.ZipInputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
-private data class FirmwareImage(
+internal data class FirmwareImage(
     val name: String,
     val offset: Long,
     val bytes: ByteArray
@@ -40,6 +40,12 @@ private data class FirmwareBundle(
 
 private object FirmwareBundleReader {
     private const val MAX_BUNDLE_BYTES = 8 * 1024 * 1024
+    private val expectedOffsets = mapOf(
+        "bootloader.bin" to 0x1000L,
+        "partitions.bin" to 0x8000L,
+        "boot_app0.bin" to 0xE000L,
+        "application.bin" to 0x10000L
+    )
 
     fun read(context: Context, uri: Uri): FirmwareBundle {
         val entries = LinkedHashMap<String, ByteArray>()
@@ -65,6 +71,9 @@ private object FirmwareBundleReader {
                         }
                         output.write(buffer, 0, count)
                     }
+                    if (entries.containsKey(name)) {
+                        throw IOException("Nama file duplikat di dalam ZIP: " + name)
+                    }
                     entries[name] = output.toByteArray()
                 }
                 zip.closeEntry()
@@ -81,11 +90,24 @@ private object FirmwareBundleReader {
         if (!manifest.optString("chip").equals("esp32", ignoreCase = true)) {
             throw IOException("Paket ini bukan firmware untuk ESP32 klasik.")
         }
+        val fqbn = manifest.optString("fqbn")
+        if (fqbn != "esp32:esp32:esp32") {
+            throw IOException("Target board tidak didukung: " + fqbn)
+        }
 
         val fileList = manifest.optJSONArray("files")
             ?: throw IOException("Daftar file firmware tidak ada.")
-        if (fileList.length() < 2) throw IOException("Paket firmware tidak lengkap.")
+        if (fileList.length() != expectedOffsets.size) {
+            throw IOException("Paket harus berisi tepat empat image ESP32.")
+        }
+        val allowedEntries = expectedOffsets.keys.toSet() + setOf("flash_manifest.json", "README.txt")
+        val unexpectedEntry = entries.keys.firstOrNull { it !in allowedEntries }
+        if (unexpectedEntry != null) {
+            throw IOException("File tidak dikenal di dalam paket: " + unexpectedEntry)
+        }
+
         val images = ArrayList<FirmwareImage>()
+        val seenPaths = HashSet<String>()
         val seenOffsets = HashSet<Long>()
         for (index in 0 until fileList.length()) {
             val item = fileList.getJSONObject(index)
@@ -93,12 +115,19 @@ private object FirmwareBundleReader {
             if (path.startsWith("/") || path.contains("..") || path.contains("\\")) {
                 throw IOException("Path file firmware tidak aman.")
             }
+            val expectedOffset = expectedOffsets[path]
+                ?: throw IOException("Image firmware tidak dikenal: " + path)
+            if (!seenPaths.add(path)) throw IOException("Image firmware duplikat: " + path)
+
             val data = entries[path] ?: throw IOException("File firmware hilang: " + path)
+            if (data.isEmpty() || item.optLong("size", -1L) != data.size.toLong()) {
+                throw IOException("Ukuran file firmware tidak cocok: " + path)
+            }
             val offsetText = item.getString("offset").removePrefix("0x").removePrefix("0X")
             val offset = offsetText.toLongOrNull(16)
                 ?: throw IOException("Alamat flash tidak valid: " + offsetText)
-            if (offset < 0L || offset > 0x400000L || !seenOffsets.add(offset)) {
-                throw IOException("Alamat flash duplikat atau di luar rentang ESP32.")
+            if (offset != expectedOffset || !seenOffsets.add(offset)) {
+                throw IOException("Offset flash salah atau duplikat untuk " + path)
             }
             val expectedHash = item.optString("sha256").lowercase()
             val actualHash = sha256(data)
@@ -107,7 +136,10 @@ private object FirmwareBundleReader {
             }
             images.add(FirmwareImage(path, offset, data))
         }
-        return FirmwareBundle(manifest.optString("fqbn", "esp32:esp32:esp32"), images.sortedBy { it.offset })
+        if (seenPaths != expectedOffsets.keys) {
+            throw IOException("Paket firmware tidak memiliki seluruh image bootloader/partition/aplikasi.")
+        }
+        return FirmwareBundle(fqbn, images.sortedBy { it.offset })
     }
 
     private fun sha256(data: ByteArray): String {

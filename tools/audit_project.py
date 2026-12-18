@@ -179,14 +179,15 @@ def audit_android_and_docs() -> None:
     firmware_ui = read("app/src/main/java/id/noval/robotlab/Esp32FirmwareActivity.kt")
     firmware_flasher = read("app/src/main/java/id/noval/robotlab/Esp32RomFlasher.kt")
     firmware_workflow = read(".github/workflows/esp32-firmware.yml")
+    android_workflow = read(".github/workflows/android-build.yml")
     firmware_packager = read("tools/package_esp32_firmware.py")
     readme = read("README.md")
     wokwi_readme = read("wokwi/README.md")
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 12' in gradle and 'versionName = "1.1.0"' in gradle,
-            "Android project version should be 1.0.0")
+    require('versionCode = 13' in gradle and 'versionName = "1.1.1"' in gradle,
+            "Android project version should be 1.1.1")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -219,6 +220,12 @@ def audit_android_and_docs() -> None:
             "USB OTG firmware activity/host feature is missing")
     require("usb-serial-for-android:3.12.0" in read("app/build.gradle.kts"),
             "USB serial transport dependency is missing")
+    require("import com.hoho.android.usbserial.driver.UsbSerialProber" in firmware_ui,
+            "UsbSerialProber must use the usb-serial driver package")
+    require("internal data class FirmwareImage" in firmware_ui,
+            "FirmwareImage visibility must allow the ROM flasher to consume it")
+    require("expectedOffsets" in firmware_ui and 'item.optLong("size", -1L)' in firmware_ui,
+            "Firmware bundle reader must validate known offsets and declared image sizes")
     require("noval-esp32-flash-bundle-v1" in firmware_ui and "SHA-256" in firmware_ui,
             "Firmware bundle format or checksum validation is missing")
     require("CMD_FLASH_BEGIN" in firmware_flasher and "CMD_FLASH_DATA" in firmware_flasher
@@ -226,6 +233,12 @@ def audit_android_and_docs() -> None:
             "ESP32 ROM flash protocol or MD5 verification is missing")
     require("arduino-cli compile" in firmware_workflow and "esp32:esp32:esp32" in firmware_workflow,
             "Real Arduino ESP32 compile workflow is missing")
+    require("build/NOVAL-ESP32-Firmware.zip" in firmware_workflow
+            and "build/NOVAL-ESP32-Firmware.zip.sha256" in firmware_workflow
+            and "path: build/esp32-bundle/*" not in firmware_workflow,
+            "Firmware artifact must be the ZIP accepted by the Android flasher")
+    require("pull_request:" in android_workflow,
+            "Android compile checks must run for pull requests too")
     require("bootloader.bin" in firmware_packager and "partitions.bin" in firmware_packager,
             "Multi-image ESP32 firmware bundler is missing")
     require('.Noval3DActivity' in manifest and 'android:glEsVersion="0x00020000"' in manifest,
@@ -261,7 +274,7 @@ def audit_android_and_docs() -> None:
             "Virtual runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.1.0" in readme,
+    require("Current development stage: 1.1.1" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")

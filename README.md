@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.1.0
+## Current development stage: 1.1.1
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -122,6 +122,30 @@ For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `
 - Libraries: [wokwi/libraries.txt](wokwi/libraries.txt)
 
 The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino](examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino). It reads the GPIO33 button with debouncing and drives the NPN base from GPIO27 through R4 1 kΩ; the LED load is powered through R3 1 kΩ.
+
+## Build, simulate, and flash the same project
+
+### Build firmware for a real ESP32
+
+1. Put the Arduino sketch in a repository folder. The default physical example is `examples/ESP32_NOVAL_ObstacleDemo`.
+2. Push the source to GitHub, then open **Actions → Build ESP32 firmware**. For another folder, use **Run workflow** and enter its sketch directory.
+3. Download the `NOVAL-ESP32-Firmware` artifact. It is a ZIP containing `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `application.bin`, and `flash_manifest.json`.
+4. In NOVAL, open **FLASH ESP32 → PILIH BUILD ZIP**, choose that ZIP, connect an original ESP32 / ESP32-WROOM-32 board through USB-OTG and a supported 3.3 V USB-UART adapter, grant USB access, then use **FLASH ESP32**.
+5. The app validates the four expected image names, their fixed offsets, declared sizes, and SHA-256 hashes before it starts writing. A successful USB handshake is not a substitute for testing the actual board after flashing.
+
+Do not use this bundle for ESP32-C3/S2/S3/C6, another flash layout, or a board whose target is not `esp32:esp32:esp32`. Use a proper 3.3 V UART adapter. Some boards require manual BOOT/EN button handling. Never disconnect power or USB during a flash.
+
+### Run compiled ESP32 firmware in a real MCU simulator
+
+The Android 3D workbench and its Kotlin RUN engine are educational models, not ESP32 instruction emulation. To run actual compiled ESP32 firmware, use the Wokwi ESP32 simulator:
+
+1. Open [Wokwi ESP32](https://wokwi.com/projects/new/esp32) in Chrome.
+2. Copy the project files from `wokwi/`: `diagram.json`, `sketch.ino`, `libraries.txt`, `noval-npn.chip.json`, and `noval-npn.chip.c`.
+3. Press **Run**. Wokwi compiles and executes the Arduino firmware on its virtual MCU; sensor and button inputs can be changed in the diagram.
+
+The Wokwi sketch deliberately uses a passive piezo with `tone()/noTone()`. The physical sample uses a three-pin active buzzer with `digitalWrite()`; these are separate hardware adaptations. The simulation still does not model all analog transistor, power-supply, thermal, RF, or timing effects of a physical circuit. Wokwi runs outside the NOVAL APK; the native 3D workbench remains available offline.
+
+---
 
 ## Build APK
 

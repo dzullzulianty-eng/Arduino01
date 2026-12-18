@@ -7,6 +7,7 @@ on:
       - "examples/**/*.ino"
       - "firmware/**/*.ino"
       - "tools/package_esp32_firmware.py"
+      - "wokwi/**"
       - ".github/workflows/esp32-firmware.yml"
   workflow_dispatch:
     inputs:
@@ -69,12 +70,14 @@ jobs:
           BOOT_APP0="$(find "$HOME/.arduino15/packages/esp32/hardware/esp32" -path '*/tools/partitions/boot_app0.bin' | sort -V | tail -n 1)"
           test -n "$BOOT_APP0"
           python tools/package_esp32_firmware.py             --output-dir build/esp32             --boot-app0 "$BOOT_APP0"             --fqbn esp32:esp32:esp32             --output build/NOVAL-ESP32-Firmware.zip
-          sha256sum build/NOVAL-ESP32-Firmware.zip
+          sha256sum build/NOVAL-ESP32-Firmware.zip > build/NOVAL-ESP32-Firmware.zip.sha256
 
       - name: Upload firmware bundle
         uses: actions/upload-artifact@v4
         with:
           name: NOVAL-ESP32-Firmware
-          path: build/esp32-bundle/*
+          path: |
+            build/NOVAL-ESP32-Firmware.zip
+            build/NOVAL-ESP32-Firmware.zip.sha256
           if-no-files-found: error
           retention-days: 30

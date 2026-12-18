@@ -52,6 +52,9 @@ def main() -> None:
         ("boot_app0.bin", args.boot_app0, "0xE000"),
         ("application.bin", application, "0x10000"),
     ]
+    for label, source, _offset in files:
+        if not source.is_file() or source.stat().st_size <= 0:
+            raise SystemExit(f"Invalid or empty {label}: {source}")
 
     staging = args.output.parent / "esp32-bundle"
     if staging.exists():
@@ -91,6 +94,16 @@ def main() -> None:
     with zipfile.ZipFile(args.output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(staging.iterdir()):
             archive.write(path, path.name)
+
+    with zipfile.ZipFile(args.output, "r") as archive:
+        damaged_entry = archive.testzip()
+        if damaged_entry is not None:
+            raise SystemExit(f"Generated firmware ZIP failed CRC verification: {damaged_entry}")
+        required_entries = {"bootloader.bin", "partitions.bin", "boot_app0.bin",
+                            "application.bin", "flash_manifest.json", "README.txt"}
+        if set(archive.namelist()) != required_entries:
+            raise SystemExit("Generated firmware ZIP does not contain the exact required file set.")
+
     print(f"Created {args.output} ({args.output.stat().st_size} bytes)")
     print(json.dumps(manifest, indent=2))
 
