@@ -52,7 +52,7 @@ R1 and R2 can be placed on any pair of different breadboard strips, provided the
 ### Optional LED and pushbutton
 
 - LED: ESP32 GPIO25 → R3 1 kΩ → LED anode; LED cathode → common GND. R3 is a series current-limiting resistor and its two legs must remain on separate breadboard nodes. The 1 kΩ value is deliberately conservative for this 3.3 V training circuit.
-- Four-pin tactile pushbutton: A1 and A2 are the internally common pair on one side; B1 and B2 are the internally common pair on the opposite side. Connect either A pin to GPIO33 and either B pin to common GND. Configure GPIO33 as `INPUT_PULLUP`; released reads HIGH and pressed reads LOW. Do not connect the button to 5 V.
+- Four-pin tactile pushbutton: A1 and A2 are the internally common pair on one side; B1 and B2 are the internally common pair on the opposite side. Connect one internally common pin pair to GPIO33 and the opposite pair to common GND; the A/B sides may be swapped. Configure GPIO33 as `INPUT_PULLUP`; released reads HIGH and pressed reads LOW. Do not connect the button to 5 V.
 - The checker treats the button as normally open while validating wiring. It models each duplicate pin pair as internally common, but does not short the GPIO input to GND unless the physical button is actually pressed.
 - The app's virtual button is a toggle control for testing logic; it is not an electrical momentary-switch simulation.
 

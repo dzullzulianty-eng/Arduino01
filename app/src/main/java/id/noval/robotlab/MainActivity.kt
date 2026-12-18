@@ -468,6 +468,19 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private fun isConnected(roots: Map<String, String>, a: String, b: String): Boolean =
         (roots[a] ?: a) == (roots[b] ?: b)
 
+    private fun activeButtonOrientation(roots: Map<String, String>): Pair<String, String>? {
+        val buttonRequested = wires.any { it.from.startsWith("btn-") || it.to.startsWith("btn-") }
+        if (!buttonRequested) return null
+        val options = listOf("btn-a1" to "btn-b1", "btn-b1" to "btn-a1")
+        fun score(option: Pair<String, String>): Int {
+            var result = 0
+            if (isConnected(roots, "esp-GPIO33", option.first)) result++
+            if (isConnected(roots, option.second, "esp-GND2")) result++
+            return result
+        }
+        return options.maxByOrNull { score(it) }
+    }
+
     private fun activeOptionalNets(roots: Map<String, String>): List<Pair<String, List<String>>> {
         val extra = mutableListOf<Pair<String, List<String>>>()
         val ledRequested = resistorPlacements.any { it.id == "R3" } ||
@@ -492,9 +505,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 }
             }
         }
-        val buttonRequested = wires.any { it.from.startsWith("btn-") || it.to.startsWith("btn-") }
-        if (buttonRequested) {
-            extra.add("BUTTON INPUT / GPIO33" to listOf("esp-GPIO33", "btn-a1"))
+        activeButtonOrientation(roots)?.let { orientation ->
+            extra.add("BUTTON INPUT / GPIO33" to listOf("esp-GPIO33", orientation.first))
         }
         return extra
     }
@@ -507,7 +519,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val r3 = resistorPlacements.firstOrNull { it.id == "R3" }
         val ledRequested = resistorPlacements.any { it.id == "R3" } ||
             wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
-        val buttonRequested = wires.any { it.from.startsWith("btn-") || it.to.startsWith("btn-") }
+        val buttonOrientation = activeButtonOrientation(roots)
+        val buttonRequested = buttonOrientation != null
 
         if (r1 == null) resistorIssues.add("Resistor R1 1kΩ belum dipasang.")
         if (r2 == null) resistorIssues.add("Resistor R2 2kΩ belum dipasang.")
@@ -572,7 +585,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             val groundNet = netsForCheck[commonGroundIndex]
             val extraGroundPins = mutableListOf<String>()
             if (ledRequested) extraGroundPins.add("led-cathode")
-            if (buttonRequested) extraGroundPins.add("btn-b1")
+            buttonOrientation?.let { extraGroundPins.add(it.second) }
             netsForCheck[commonGroundIndex] = groundNet.first to (groundNet.second + extraGroundPins)
         }
         netsForCheck.addAll(activeOptionalNets(roots))
