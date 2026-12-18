@@ -123,4 +123,20 @@ class NovalSemiconductorModelTest {
         assertEquals("OFF", result.status)
         assertEquals(0.0, result.collectorCurrentPeakMilliAmps, 0.0)
     }
+
+    @Test
+    fun semiconductorModelsRejectExtremeInputsBeforeOverflow() {
+        assertEquals("INVALID",
+            NovalSemiconductorModel.solveDirectLed(Double.MAX_VALUE,1.0,1.0).status)
+        assertEquals("INVALID",
+            NovalSemiconductorModel.solveDirectLed(5.0,1.0,1e-9).status)
+        assertEquals("INVALID",
+            NovalSemiconductorModel.solveNpnLed(
+                5.0,3.3,1.0,1_000.0,1_000.0,currentGain=1_001.0
+            ).status)
+        assertEquals("INVALID",
+            NovalSemiconductorModel.solveNpnLed(
+                5.0,Double.MAX_VALUE,1.0,1_000.0,1_000.0
+            ).status)
+    }
 }
