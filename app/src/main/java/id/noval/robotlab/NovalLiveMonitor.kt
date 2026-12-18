@@ -71,6 +71,18 @@ internal object NovalLiveMonitor {
         val echoInputFault = preferences.getBoolean("device_echo_input_fault", false)
         val echoInputFaultMessage = preferences.getString("device_echo_input_fault_message", "") ?: ""
         val echoInputVoltage = preferences.getFloat("device_echo_input_voltage_v", 0f)
+        val directLedStatus = preferences.getString("device_led_direct_model_status", "OPEN") ?: "OPEN"
+        val directLedCurrent = preferences.getFloat("device_led_direct_average_current_ma", 0f)
+        val directLedPeak = preferences.getFloat("device_led_direct_peak_current_ma", 0f)
+        val directLedVoltage = preferences.getFloat("device_led_direct_forward_voltage_v", 0f)
+        val directResistorPower = preferences.getFloat("device_led_direct_resistor_power_mw", 0f)
+        val directLedOvercurrent = preferences.getBoolean("device_led_direct_overcurrent", false)
+        val npnStatus = preferences.getString("device_led_npn_model_status", "OPEN") ?: "OPEN"
+        val npnBaseCurrent = preferences.getFloat("device_led_npn_base_average_current_ma", 0f)
+        val npnCollectorCurrent = preferences.getFloat("device_led_npn_collector_average_current_ma", 0f)
+        val npnVce = preferences.getFloat("device_led_npn_vce_v", 0f)
+        val npnBasePower = preferences.getFloat("device_led_npn_base_resistor_power_mw", 0f)
+        val npnLedOvercurrent = preferences.getBoolean("device_led_npn_overcurrent", false)
 
         val line1 = (if (running) "RUN" else "STOP") +
             " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
@@ -99,6 +111,24 @@ internal object NovalLiveMonitor {
         }
         val branchLine = if (dcBranchSummary.isBlank()) "BRANCH: belum ada resistor terpasang" else
             "BRANCH: " + dcBranchSummary.take(88)
-        return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine"
+        val directLedLine = when {
+            directLedStatus == "OPEN" -> "LED GPIO25: OPEN"
+            directLedStatus == "POWER_FAULT" -> "LED GPIO25: DIBLOKIR POWER FAULT"
+            directLedStatus == "NO_DRIVE" -> "LED GPIO25: tidak konduksi"
+            else -> "LED GPIO25: Iavg ${"%.2f".format(Locale.US, directLedCurrent)}mA • Ipk " +
+                "${"%.2f".format(Locale.US, directLedPeak)}mA • Vf ${"%.2f".format(Locale.US, directLedVoltage)}V • " +
+                "P R3 ${"%.2f".format(Locale.US, directResistorPower)}mW" +
+                if (directLedOvercurrent) " • OVERCURRENT" else ""
+        }
+        val npnLine = when {
+            npnStatus == "OPEN" -> "NPN GPIO27: OPEN"
+            npnStatus == "POWER_FAULT" -> "NPN GPIO27: DIBLOKIR POWER FAULT"
+            npnStatus == "OFF" -> "NPN: OFF • basis tidak cukup bias"
+            else -> "NPN: $npnStatus • Ib(avg) ${"%.2f".format(Locale.US, npnBaseCurrent)}mA • " +
+                "Ic(avg) ${"%.2f".format(Locale.US, npnCollectorCurrent)}mA • " +
+                "Vce ${"%.2f".format(Locale.US, npnVce)}V • P R4 ${"%.2f".format(Locale.US, npnBasePower)}mW" +
+                if (npnLedOvercurrent) " • LED OVERCURRENT" else ""
+        }
+        return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine\n$directLedLine\n$npnLine"
     }
 }
