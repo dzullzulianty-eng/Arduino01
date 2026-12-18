@@ -80,4 +80,41 @@ class NovalSimulationModelsTest {
         assertEquals(0, NovalGpioLogic.initialLevel("INPUT_PULLDOWN"))
         assertNull(NovalGpioLogic.initialLevel("INPUT"))
     }
+
+    @Test
+    fun loopTimingAggregatesMicrosecondWaitsBeforeRounding() {
+        val timing = NovalLoopTiming()
+        timing.addMicros(2L)
+        timing.addMicros(10L)
+        assertEquals(12L, timing.blockedMicrosForTest())
+        assertEquals(1L, timing.waitMillis())
+    }
+
+    @Test
+    fun loopTimingCombinesDelayAndPulseInTimeWithoutPerCallRounding() {
+        val timing = NovalLoopTiming()
+        timing.addMillis(150L)
+        timing.addMicros(5_824L)
+        timing.addMicros(12L)
+        assertEquals(155_836L, timing.blockedMicrosForTest())
+        assertEquals(156L, timing.waitMillis())
+    }
+
+    @Test
+    fun loopTimingSaturatesAndCapsWorkerWait() {
+        val timing = NovalLoopTiming(maximumWaitMillis = 5_000L)
+        timing.addMillis(Long.MAX_VALUE)
+        timing.addMicros(Long.MAX_VALUE)
+        assertEquals(Long.MAX_VALUE, timing.blockedMicrosForTest())
+        assertEquals(5_000L, timing.waitMillis())
+    }
+
+    @Test
+    fun loopTimingResetClearsThePreviousInvocation() {
+        val timing = NovalLoopTiming()
+        timing.addMillis(10L)
+        timing.reset()
+        assertEquals(0L, timing.blockedMicrosForTest())
+        assertEquals(0L, timing.waitMillis())
+    }
 }
