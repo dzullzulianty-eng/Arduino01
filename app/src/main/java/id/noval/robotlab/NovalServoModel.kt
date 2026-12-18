@@ -57,16 +57,13 @@ internal object NovalServoModel {
         elapsedMicros: Long,
         speedDegreesPerSecond: Double = NOMINAL_SPEED_DEGREES_PER_SECOND
     ): Double {
-        val current = if (currentAngleDegrees.isFinite()) {
-            currentAngleDegrees.coerceIn(0.0, 180.0)
-        } else {
-            0.0
-        }
-        val target = if (targetAngleDegrees.isFinite()) {
-            targetAngleDegrees.coerceIn(0.0, 180.0)
-        } else {
-            current
-        }
+        // A corrupted current-position value must not be interpreted as a fresh
+        // movement command. Sanitize it to a known safe position and hold there.
+        if (!currentAngleDegrees.isFinite()) return 0.0
+        val current = currentAngleDegrees.coerceIn(0.0, 180.0)
+        // An invalid target is ignored for this step; keep the last valid position.
+        if (!targetAngleDegrees.isFinite()) return current
+        val target = targetAngleDegrees.coerceIn(0.0, 180.0)
         if (elapsedMicros <= 0L || !speedDegreesPerSecond.isFinite() ||
             speedDegreesPerSecond <= 0.0
         ) return current
