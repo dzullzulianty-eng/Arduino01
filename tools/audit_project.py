@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 26' in gradle and 'versionName = "2.0.0"' in gradle,
-            "Android project version should be 2.0.0")
+    require('versionCode = 27' in gradle and 'versionName = "2.1.0"' in gradle,
+            "Android project version should be 2.1.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -273,6 +273,10 @@ def audit_android_and_docs() -> None:
     sketch_engine = read("app/src/main/java/id/noval/robotlab/ArduinoSketchEngine.kt")
     semiconductor_model = read("app/src/main/java/id/noval/robotlab/NovalSemiconductorModel.kt")
     semiconductor_tests = read("app/src/test/java/id/noval/robotlab/NovalSemiconductorModelTest.kt")
+    servo_model = read("app/src/main/java/id/noval/robotlab/NovalServoModel.kt")
+    servo_tests = read("app/src/test/java/id/noval/robotlab/NovalServoModelTest.kt")
+    buzzer_model = read("app/src/main/java/id/noval/robotlab/NovalBuzzerModel.kt")
+    buzzer_tests = read("app/src/test/java/id/noval/robotlab/NovalBuzzerModelTest.kt")
     live_monitor = read("app/src/main/java/id/noval/robotlab/NovalLiveMonitor.kt")
     pwm_model = read("app/src/main/java/id/noval/robotlab/NovalPwmModel.kt")
     pwm_tests = read("app/src/test/java/id/noval/robotlab/NovalPwmModelTest.kt")
@@ -457,6 +461,50 @@ def audit_android_and_docs() -> None:
         require(field in scene3d, f"Electrical LED/NPN telemetry missing: {field}")
     for marker in ("LED GPIO25:", "NPN:", "Iavg", "Ic(avg)", "Vce"):
         require(marker in live_monitor, f"Live monitor missing nonlinear semiconductor telemetry: {marker}")
+    for marker in ("FRAME_PERIOD_MICROS = 20_000L", "MIN_PULSE_MICROS = 500",
+                   "MAX_PULSE_MICROS = 2_500", "NOMINAL_SPEED_DEGREES_PER_SECOND",
+                   "fun pulseWidthMicros", "fun advancePosition", "fun estimate"):
+        require(marker in servo_model, f"Servo motion model missing: {marker}")
+    for marker in ("angleMapsToGenericServoPulseEndpointsAndCenter",
+                   "angleCommandIsClampedBeforePulseGeneration",
+                   "pulseWidthConvertsBackToClampedAngle",
+                   "servoMovesAtNominalRateAndDoesNotTeleport",
+                   "servoMotionDoesNotOvershootTarget",
+                   "zeroOrNegativeElapsedTimeDoesNotMoveServo",
+                   "invalidSpeedAndNonFiniteInputsAreHandledSafely",
+                   "estimateReportsMotionAndRemainingTime"):
+        require(marker in servo_tests, f"Servo regression test missing: {marker}")
+    require("advanceServoMotion()" in scene3d
+            and "SystemClock.elapsedRealtimeNanos()" in scene3d
+            and "NovalServoModel.advancePosition" in scene3d
+            and "servoPositionDegrees" in scene3d,
+            "3D servo horn must interpolate from monotonic time instead of teleporting to its target")
+    for field in ("device_servo_angle_deg", "device_servo_target_angle_deg",
+                  "device_servo_command_pulse_us", "device_servo_remaining_ms",
+                  "device_servo_motion_status"):
+        require(field in scene3d, f"Servo motion telemetry missing: {field}")
+    for marker in ("MAX_SIGNAL_FREQUENCY_HZ = 20_000", "fun waveform",
+                   "fun isHighAt", "fun isInputActive", "DEFAULT_DUTY_PERCENT = 50"):
+        require(marker in buzzer_model, f"Buzzer waveform model missing: {marker}")
+    for marker in ("zeroFrequencyProducesSilentOutput",
+                   "oneKilohertzProducesOneMillisecondPeriodAndHalfDuty",
+                   "waveformAlternatesHighAndLowWithinEachPeriod",
+                   "supportedFrequencyBoundariesHaveFinitePeriods",
+                   "unsupportedFrequencyIsReportedInsteadOfInventingWaveform",
+                   "activeBuzzerAcceptsDigitalHighOrToneDrive"):
+        require(marker in buzzer_tests, f"Buzzer regression test missing: {marker}")
+    require("NovalBuzzerModel.waveform" in scene3d
+            and "publishBuzzerTelemetry" in scene3d
+            and "The installed module is an active buzzer" in scene3d,
+            "3D buzzer must expose an active-module-aware logic waveform model")
+    for field in ("device_buzzer_signal_frequency_hz", "device_buzzer_signal_period_us",
+                  "device_buzzer_signal_high_us", "device_buzzer_signal_low_us",
+                  "device_buzzer_signal_duty_percent", "device_buzzer_signal_status"):
+        require(field in scene3d, f"Buzzer waveform telemetry missing: {field}")
+    require("GPIO18 SERVO" in live_monitor and "GPIO23 BUZZ" in live_monitor
+            and "device_servo_motion_status" in live_monitor
+            and "device_buzzer_signal_period_us" in live_monitor,
+            "Live monitor must show actual servo position and buzzer waveform telemetry")
     require("maxLines = 9" in sketch_ui and "dp(136)" in sketch_ui,
             "Sketch IDE live monitor must fit all nine electrical diagnostics rows")
     require("MAX_DISTANCE_CM" in scene3d and "temperatureSlider" in scene3d
@@ -470,10 +518,12 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.0.0" in readme
+    require("Current development stage: 2.1.0" in readme
+            and "Respons gerak servo dan gelombang buzzer" in readme
+            and "Batas model aktuator v2.1.0" in readme
             and "Model semikonduktor LED dan transistor NPN" in readme
             and "Batas model semikonduktor v2.0.0" in readme,
-            "README v2.0.0 LED/NPN electrical-model documentation/version mismatch")
+            "README v2.1.0 actuator / v2.0.0 electrical-model documentation mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")
     require("FLASH ESP32" in readme and "USB OTG" in readme and "Build ESP32 firmware" in readme,
