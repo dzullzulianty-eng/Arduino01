@@ -28,6 +28,9 @@ interface SketchHardwareIo {
     fun servoWrite(pin: Int, angle: Int)
     fun tone(pin: Int, frequency: Int)
     fun oledPrint(line1: String, line2: String)
+    fun delayMillis(milliseconds: Long)
+    fun delayMicroseconds(microseconds: Long)
+    fun micros(): Long
 }
 
 class SketchCompileException(message: String) : Exception(message)
@@ -629,10 +632,20 @@ private class SketchVirtualMachine(
             "analogWrite", "ledcWrite" -> { io.analogWrite(pin, number(b).toInt().coerceIn(0, 255)); 0.0 }
             "analogRead" -> io.analogRead(pin).toDouble()
             "pulseIn" -> io.pulseIn(pin, number(b).toInt(), number(args.getOrNull(2) ?: 1_000_000).toLong()).toDouble()
-            "delay" -> { loopDelayMs = (loopDelayMs + number(a).toLong().coerceAtLeast(0)).coerceAtMost(5_000); 0.0 }
-            "delayMicroseconds" -> { loopDelayMs = (loopDelayMs + number(a).toLong().coerceAtLeast(0) / 1_000).coerceAtMost(5_000); 0.0 }
+            "delay" -> {
+                val milliseconds = number(a).toLong().coerceAtLeast(0).coerceAtMost(5_000)
+                io.delayMillis(milliseconds)
+                loopDelayMs = (loopDelayMs + milliseconds).coerceAtMost(5_000)
+                0.0
+            }
+            "delayMicroseconds" -> {
+                val microseconds = number(a).toLong().coerceAtLeast(0).coerceAtMost(1_000_000)
+                io.delayMicroseconds(microseconds)
+                loopDelayMs = (loopDelayMs + (microseconds + 999L) / 1_000L).coerceAtMost(5_000)
+                0.0
+            }
             "millis" -> clock().toDouble()
-            "micros" -> (clock() * 1_000L).toDouble()
+            "micros" -> io.micros().toDouble()
             "Serial.begin" -> 0.0
             "Serial.print" -> { io.serial(text(a), false); 0.0 }
             "Serial.println" -> { io.serial(text(a), true); 0.0 }
@@ -776,7 +789,11 @@ object SketchRuntimeSession {
     private var buttonProvider: () -> Boolean = { false }
     private val logLines = ArrayDeque<String>()
     private var serialPending = ""
-    private var pendingBuild: SketchProgram? = null
+    private var virtualMicros = 0L
+    private var triggerHighAtMicros: Long? = null
+    private var ultrasonicTriggerReady = false
+    private val servoAngles = mutableMapOf<Int, Int>()
+    private val toneFrequencies = mutableMapOf<Int, Int>()
 
     private val loopTask = object : Runnable {
         override fun run() {
@@ -812,6 +829,11 @@ object SketchRuntimeSession {
         pinModes.clear()
         pinValues.clear()
         pwmValues.clear()
+        servoAngles.clear()
+        toneFrequencies.clear()
+        virtualMicros = 0L
+        triggerHighAtMicros = null
+        ultrasonicTriggerReady = false
         servoAngle = 0
         buzzer = false
         oled1 = "SKETCH BERJALAN"
@@ -851,36 +873,122 @@ object SketchRuntimeSession {
             .getString("sketch_source", DEFAULT_SKETCH) ?: DEFAULT_SKETCH
 
     private fun createIo(): SketchHardwareIo = object : SketchHardwareIo {
+        private fun requireValidGpio(pin: Int) {
+            if (pin !in 0..39 || pin in 6..11) {
+                throw SketchRuntimeException("GPIO$pin tidak tersedia pada ESP32 klasik atau dipakai flash internal.")
+            }
+        }
+
+        private fun requireOutputGpio(pin: Int) {
+            requireValidGpio(pin)
+            if (pin in 34..39) {
+                throw SketchRuntimeException("GPIO$pin hanya input pada ESP32 klasik; tidak dapat menjadi OUTPUT/PWM.")
+            }
+        }
+
         override fun pinMode(pin: Int, mode: String) {
-            pinModes[pin] = mode
-            appendLog("pinMode($pin, $mode)")
+            requireValidGpio(pin)
+            val normalized = mode.uppercase()
+            if (normalized !in setOf("INPUT", "INPUT_PULLUP", "INPUT_PULLDOWN", "OUTPUT")) {
+                throw SketchRuntimeException("Mode pin '$mode' tidak didukung. Gunakan INPUT, INPUT_PULLUP, atau OUTPUT.")
+            }
+            if (pin in 34..39 && normalized == "OUTPUT") {
+                throw SketchRuntimeException("GPIO$pin hanya input pada ESP32 klasik.")
+            }
+            if (pin in 34..39 && normalized in setOf("INPUT_PULLUP", "INPUT_PULLDOWN")) {
+                throw SketchRuntimeException("GPIO$pin tidak memiliki pull-up/pull-down internal pada ESP32 klasik.")
+            }
+            pinModes[pin] = normalized
+            appendLog("GPIO$pin mode $normalized")
         }
 
         override fun digitalWrite(pin: Int, value: Int) {
-            pinValues[pin] = if (value == 0) 0 else 1
-            appendLog("GPIO$pin = ${if (value == 0) "LOW" else "HIGH"}")
+            requireValidGpio(pin)
+            val level = if (value == 0) 0 else 1
+            val mode = pinModes[pin] ?: "INPUT"
+            if (mode != "OUTPUT") {
+                if (pin in 34..39) {
+                    throw SketchRuntimeException("GPIO$pin hanya input; digitalWrite() tidak dapat mengubah level pin.")
+                }
+                pinModes[pin] = if (level == 1) "INPUT_PULLUP" else "INPUT"
+                appendLog("GPIO$pin pull-up ${if (level == 1) "AKTIF" else "NONAKTIF"} (pin masih INPUT)")
+                return
+            }
+            val previous = pinValues[pin] ?: 0
+            pinValues[pin] = level
+            if (pin == 26) {
+                if (level == 1 && previous == 0) {
+                    triggerHighAtMicros = virtualMicros
+                    ultrasonicTriggerReady = false
+                } else if (level == 0 && previous == 1) {
+                    val started = triggerHighAtMicros
+                    val pulseWidth = if (started == null) 0L else (virtualMicros - started).coerceAtLeast(0L)
+                    ultrasonicTriggerReady = pulseWidth >= 10L
+                    triggerHighAtMicros = null
+                    appendLog(if (ultrasonicTriggerReady) "HC-SR04 TRIG valid: ${pulseWidth} µs" else "HC-SR04 TRIG terlalu pendek: ${pulseWidth} µs")
+                }
+            }
+            appendLog("GPIO$pin = ${if (level == 0) "LOW" else "HIGH"}")
             publishState()
         }
 
-        override fun digitalRead(pin: Int): Int = when (pin) {
-            33 -> if (buttonProvider()) 0 else 1
-            34 -> if (distanceProvider() < 200) 1 else 0
-            else -> pinValues[pin] ?: 0
+        override fun digitalRead(pin: Int): Int {
+            requireValidGpio(pin)
+            return when (pin) {
+                33 -> when {
+                    pinModes[33] != "INPUT_PULLUP" -> 0
+                    preferences?.getBoolean("device_button_connected", false) != true -> 1
+                    buttonProvider() -> 0
+                    else -> 1
+                }
+                34 -> 0 // HC-SR04 ECHO is a pulse; use pulseIn(), not an instantaneous digitalRead().
+                else -> pinValues[pin] ?: if (pinModes[pin] == "INPUT_PULLUP") 1 else 0
+            }
         }
 
         override fun analogWrite(pin: Int, value: Int) {
-            pwmValues[pin] = value.coerceIn(0, 255)
-            pinValues[pin] = if (value > 0) 1 else 0
-            appendLog("PWM GPIO$pin = ${value.coerceIn(0, 255)}/255")
+            requireOutputGpio(pin)
+            val duty = value.coerceIn(0, 255)
+            pinModes[pin] = "OUTPUT"
+            pwmValues[pin] = duty
+            pinValues[pin] = if (duty > 0) 1 else 0
+            appendLog("PWM GPIO$pin = $duty/255 (8-bit)")
             publishState()
         }
 
-        override fun analogRead(pin: Int): Int =
-            if (pin == 34) (distanceProvider().coerceIn(0, 200) * 20).coerceIn(0, 4095) else 0
+        override fun analogRead(pin: Int): Int {
+            requireValidGpio(pin)
+            if (pin == 34) {
+                appendLog("GPIO34 dipakai sebagai ECHO digital HC-SR04; gunakan pulseIn().")
+                return 0
+            }
+            if (pin !in setOf(0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33, 34, 35, 36, 39)) {
+                throw SketchRuntimeException("GPIO$pin bukan pin ADC pada model ESP32 klasik NOVAL.")
+            }
+            return (preferences?.getInt("analog_input_$pin", 0) ?: 0).coerceIn(0, 4095)
+        }
 
         override fun pulseIn(pin: Int, state: Int, timeoutMicros: Long): Long {
-            if (pin != 34 || state == 0) return 0L
-            return (distanceProvider().coerceIn(0, 200) * 58L).coerceAtMost(timeoutMicros)
+            if (pin != 34 || state != 1) return 0L
+            val timeout = timeoutMicros.coerceAtLeast(0L)
+            if (preferences?.getBoolean("device_sensor_connected", false) != true) {
+                appendLog("HC-SR04 tidak terhubung lengkap pada rangkaian 3D; pulseIn() timeout.")
+                virtualMicros += timeout
+                return 0L
+            }
+            if (!ultrasonicTriggerReady) {
+                appendLog("HC-SR04 belum menerima pulsa TRIG minimal 10 µs; pulseIn() timeout.")
+                virtualMicros += timeout
+                return 0L
+            }
+            val echoMicros = distanceProvider().coerceIn(2, 200) * 58L
+            ultrasonicTriggerReady = false
+            if (echoMicros > timeout) {
+                virtualMicros += timeout
+                return 0L
+            }
+            virtualMicros += echoMicros
+            return echoMicros
         }
 
         override fun serial(text: String, newline: Boolean) {
@@ -892,14 +1000,21 @@ object SketchRuntimeSession {
         }
 
         override fun servoWrite(pin: Int, angle: Int) {
-            if (pin == 18) servoAngle = angle.coerceIn(0, 180)
-            appendLog("SERVO GPIO$pin = $angle°")
+            requireOutputGpio(pin)
+            val safeAngle = angle.coerceIn(0, 180)
+            servoAngles[pin] = safeAngle
+            if (pin == 18) servoAngle = safeAngle
+            appendLog("SERVO GPIO$pin = $safeAngle°")
             publishState()
         }
 
         override fun tone(pin: Int, frequency: Int) {
-            if (pin == 23) buzzer = frequency > 0
-            appendLog("TONE GPIO$pin = $frequency Hz")
+            requireOutputGpio(pin)
+            val safeFrequency = frequency.coerceAtLeast(0)
+            toneFrequencies[pin] = safeFrequency
+            if (pin == 23) buzzer = safeFrequency > 0
+            pinModes[pin] = "OUTPUT"
+            appendLog("TONE GPIO$pin = $safeFrequency Hz")
             publishState()
         }
 
@@ -909,6 +1024,16 @@ object SketchRuntimeSession {
             appendLog("OLED: $oled1 | $oled2")
             publishState()
         }
+
+        override fun delayMillis(milliseconds: Long) {
+            virtualMicros += milliseconds.coerceAtLeast(0L) * 1_000L
+        }
+
+        override fun delayMicroseconds(microseconds: Long) {
+            virtualMicros += microseconds.coerceAtLeast(0L)
+        }
+
+        override fun micros(): Long = virtualMicros
     }
 
     private fun appendLog(message: String) {
@@ -932,6 +1057,12 @@ object SketchRuntimeSession {
             .put("oled1", oled1)
             .put("oled2", oled2)
             .put("gpio", JSONObject(pinValues.mapKeys { it.key.toString() }))
+            .put("pwm", JSONObject(pwmValues.mapKeys { it.key.toString() }))
+            .put("pinModes", JSONObject(pinModes.mapKeys { it.key.toString() }))
+            .put("servoByPin", JSONObject(servoAngles.mapKeys { it.key.toString() }))
+            .put("toneHz", JSONObject(toneFrequencies.mapKeys { it.key.toString() }))
+            .put("virtualMicros", virtualMicros)
+            .put("ultrasonicTriggerReady", ultrasonicTriggerReady)
         val p = preferences ?: return
         val revision = p.getLong("sketch_revision", 0L) + 1L
         p.edit().putString("sketch_live_state", json.toString())
@@ -944,11 +1075,13 @@ object SketchRuntimeSession {
     private fun stopInternal(message: String) {
         running = false
         handler.removeCallbacks(loopTask)
-        pinValues[25] = 0
-        pinValues[27] = 0
-        pinValues[23] = 0
-        pwmValues[25] = 0
-        pwmValues[27] = 0
+        pinValues.keys.toList().forEach { pinValues[it] = 0 }
+        pwmValues.keys.toList().forEach { pwmValues[it] = 0 }
+        servoAngles.keys.toList().forEach { servoAngles[it] = 0 }
+        toneFrequencies.keys.toList().forEach { toneFrequencies[it] = 0 }
+        pinValues[26] = 0
+        triggerHighAtMicros = null
+        ultrasonicTriggerReady = false
         servoAngle = 0
         buzzer = false
         appendLog(message)
@@ -990,7 +1123,11 @@ void loop() {
   digitalWrite(TRIG_PIN, LOW);
 
   duration = pulseIn(ECHO_PIN, HIGH, 30000);
-  distanceCm = duration * 0.034 / 2;
+  if (duration == 0) {
+    distanceCm = 400; // No echo / sensor disconnected: treat as clear path.
+  } else {
+    distanceCm = duration * 0.034 / 2;
+  }
 
   Serial.print("Jarak: ");
   Serial.print(distanceCm);

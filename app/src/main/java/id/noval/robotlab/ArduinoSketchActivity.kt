@@ -1,6 +1,7 @@
 package id.noval.robotlab
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -30,8 +31,12 @@ class ArduinoSketchActivity : Activity() {
             if (!::console.isInitialized) return
             val output = prefs.getString("sketch_console", "") ?: ""
             console.text = if (output.isBlank()) "Serial Monitor siap. Tekan BUILD lalu RUN." else output
-            if (::status.isInitialized && SketchRuntimeSession.isRunning()) {
-                status.text = "RUNNING • Virtual Arduino core • loop() aktif"
+            if (::status.isInitialized) {
+                status.text = if (SketchRuntimeSession.isRunning()) {
+                    "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
+                } else if (status.text.toString().startsWith("RUNNING")) {
+                    "STOPPED • Output virtual dikembalikan ke LOW."
+                } else status.text
             }
             handler.postDelayed(this, 350L)
         }
@@ -65,7 +70,7 @@ class ArduinoSketchActivity : Activity() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(43)))
 
         val notice = TextView(this).apply {
-            text = "MODE VIRTUAL • BUILD/RUN menguji subset di HP. FLASH ESP32 memasang paket firmware fisik hasil Arduino build."
+            text = "SIMULASI GPIO • kode mengendalikan pin dan komponen pada rangkaian 3D. Ini virtual hardware model, bukan emulator binary Xtensa."
             setTextColor(Color.rgb(244, 195, 91))
             textSize = 10f
             setPadding(dp(10), dp(5), dp(10), dp(5))
@@ -127,6 +132,23 @@ class ArduinoSketchActivity : Activity() {
             SketchRuntimeSession.stop()
             status.text = "Sketch dihentikan."
             appendConsole("STOP: loop() dihentikan.")
+        }, lp())
+        actionRow.addView(makeButton("API / PETUNJUK") {
+            AlertDialog.Builder(this)
+                .setTitle("NOVAL Virtual Arduino API")
+                .setMessage(
+                    "Struktur sketch: setup() dan loop().\n\n" +
+                    "GPIO: pinMode(INPUT/INPUT_PULLUP/INPUT_PULLDOWN/OUTPUT), digitalWrite(), digitalRead().\n" +
+                    "ADC/PWM: analogRead(), analogWrite(), ledcWrite(). ADC virtual dibaca dari nilai input pin; default 0. PWM 8-bit.\n" +
+                    "Waktu/sensor: delay(), delayMicroseconds(), millis(), micros(), pulseIn(). HC-SR04 GPIO26 TRIG / GPIO34 ECHO memakai pulsa TRIG minimal 10 µs.\n" +
+                    "Serial: Serial.begin(), print(), println().\n" +
+                    "Aktuator model NOVAL: Servo.attach()/write(), tone()/noTone(), oledPrint().\n" +
+                    "Matematika: map(), constrain(), min(), max(), abs(), sqrt(), round().\n" +
+                    "Kontrol: if/else, for, while, break, fungsi, variabel dan operator dasar.\n\n" +
+                    "Batasan: belum menjalankan semua C++ Arduino, library pihak ketiga, array/struct/class, interrupt, FreeRTOS atau binary ESP32. Untuk firmware dan library sungguhan, gunakan build Arduino ESP32 lalu simulator MCU Wokwi atau flash board fisik."
+                )
+                .setPositiveButton("MENGERTI", null)
+                .show()
         }, lp())
         actionRow.addView(makeButton("EKSPOR .INO") {
             saveSource()

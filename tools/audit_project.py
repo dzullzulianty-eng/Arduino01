@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 15' in gradle and 'versionName = "1.1.3"' in gradle,
-            "Android project version should be 1.1.3")
+    require('versionCode = 16' in gradle and 'versionName = "1.2.0"' in gradle,
+            "Android project version should be 1.2.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -273,17 +273,30 @@ def audit_android_and_docs() -> None:
     require(".ArduinoSketchActivity" in manifest and "SketchRuntimeSession" in sketch_ui,
             "Native Arduino sketch IDE activity is missing")
     for api in ("fun setup()", "fun loopOnce()", "digitalWrite", "digitalRead", "pulseIn",
-                "Serial.println", "servoWrite", "delayMicroseconds", "ForStmt", "IfStmt"):
+                "Serial.println", "servoWrite", "delayMicroseconds", "ForStmt", "IfStmt",
+                "requireOutputGpio", "device_sensor_connected", "pulseWidth >= 10L",
+                "override fun micros()", "analog_input_$pin", "INPUT_PULLDOWN",
+                "virtualMicros += timeout"):
         require(api in sketch_engine, f"Sketch runtime API/grammar missing: {api}")
+    require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
+            "Sketch IDE must expose its supported coding API and running state")
+    require("analog_input_32" in scene3d and "ADC32:" in scene3d,
+            "3D workbench must expose a controllable ADC input for analogRead(GPIO32)")
     require("syncSketchState()" in scene3d and "sketch_revision" in scene3d,
             "3D view does not consume live sketch I/O")
+    require("publishElectricalModel()" in scene3d and "device_sensor_connected" in scene3d
+            and "device_led_direct_connected" in scene3d,
+            "Sketch outputs must be gated by the actual 3D circuit connection model")
+    require("gpio25High" in scene3d and "device_buzzer_connected" in scene3d
+            and "device_servo_connected" in scene3d,
+            "3D renderer must map each output GPIO to its matching connected component")
     require("ACTION_CREATE_DOCUMENT" in sketch_ui and "NOVAL_Sketch.ino" in sketch_ui,
             "Sketch source .ino export is missing")
-    require("MODE VIRTUAL" in sketch_ui and "Xtensa compiler" in sketch_engine,
-            "Virtual runtime and physical firmware limitations must be disclosed")
+    require("SIMULASI GPIO" in sketch_ui and "Xtensa compiler" in sketch_engine,
+            "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.1.3" in readme,
+    require("Current development stage: 1.2.0" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")

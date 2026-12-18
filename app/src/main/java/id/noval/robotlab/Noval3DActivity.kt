@@ -172,6 +172,35 @@ class Noval3DActivity : Activity() {
         distanceRow.addView(distanceSlider, LinearLayout.LayoutParams(0, dp(30), 1f))
         root.addView(distanceRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
 
+        // Adjustable ADC input for sketches that call analogRead(GPIO32).
+        val adcRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            setBackgroundColor(Color.rgb(13, 24, 39))
+        }
+        val workspacePrefs = getSharedPreferences("noval_3d_workspace", MODE_PRIVATE)
+        val adcLabel = TextView(this).apply {
+            text = "ADC32: " + workspacePrefs.getInt("analog_input_32", 0)
+            setTextColor(Color.WHITE)
+            textSize = 10f
+        }
+        adcRow.addView(adcLabel, LinearLayout.LayoutParams(dp(90), dp(30)))
+        val adcSlider = SeekBar(this).apply {
+            max = 4095
+            progress = workspacePrefs.getInt("analog_input_32", 0).coerceIn(0, 4095)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    adcLabel.text = "ADC32: $progress"
+                    if (fromUser) workspacePrefs.edit().putInt("analog_input_32", progress).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        adcRow.addView(adcSlider, LinearLayout.LayoutParams(0, dp(30), 1f))
+        root.addView(adcRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)))
+
         val componentScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.rgb(13, 24, 39))
@@ -331,6 +360,7 @@ private class Noval3DRenderer(
 
     private var simulationRunning = false
     private var appliedSketchRevision = -1L
+    private var lastSketchWiringNotice = ""
     private var distanceCm = 45
     private var servoAngle = 0
     private var buzzerActive = false
@@ -342,6 +372,7 @@ private class Noval3DRenderer(
     init {
         distanceCm = preferences.getInt("distance_cm", 45).coerceIn(5, 200)
         loadState()
+        publishElectricalModel()
     }
 
     @Synchronized fun select(kind: PartKind) {
@@ -393,6 +424,7 @@ private class Noval3DRenderer(
         }
         buttonPressed = !buttonPressed
         preferences.edit().putBoolean("hardware_button_pressed", buttonPressed).apply()
+        publishElectricalModel()
         if (!sketchActive) updateOutputs()
         report(if (buttonPressed) "Tombol virtual ditekan: GPIO33 LOW." else "Tombol dilepas: GPIO33 HIGH.")
     }
@@ -653,10 +685,24 @@ private class Noval3DRenderer(
         val r2 = parts.first { it.kind == PartKind.R2 }
         if (!r1.placed) issues.add("Pasang R1 1 kΩ untuk pembagi ECHO.")
         if (!r2.placed) issues.add("Pasang R2 1.5 kΩ untuk pembagi ECHO.")
-        if (!same("sonar-echo", "r1-a")) missing.add("ECHO → R1 kaki A")
-        if (!same("r1-b", "esp-GPIO34")) missing.add("R1 kaki B → GPIO34")
-        if (!same("r1-b", "r2-a")) missing.add("Titik tengah R1/R2")
-        if (!same("r2-b", "esp-GND")) missing.add("R2 kaki B → GND")
+        val r1EchoSide = listOf("r1-a", "r1-b").firstOrNull { same("sonar-echo", it) }
+        val r1MidSide = when (r1EchoSide) {
+            "r1-a" -> "r1-b"
+            "r1-b" -> "r1-a"
+            else -> null
+        }
+        if (r1MidSide == null) {
+            missing.add("ECHO → salah satu kaki R1")
+        } else {
+            if (!same(r1MidSide, "esp-GPIO34")) missing.add("Kaki R1 sisi tengah → GPIO34")
+            val r2MidSide = listOf("r2-a", "r2-b").firstOrNull { same(r1MidSide, it) }
+            if (r2MidSide == null) {
+                missing.add("Titik tengah R1/R2")
+            } else {
+                val r2GroundSide = if (r2MidSide == "r2-a") "r2-b" else "r2-a"
+                if (!same(r2GroundSide, "esp-GND")) missing.add("Kaki R2 sisi luar → GND")
+            }
+        }
         if (same("r1-a", "r1-b")) issues.add("R1 tersingkat: kedua kaki berada pada satu jaringan.")
         if (same("r2-a", "r2-b")) issues.add("R2 tersingkat: kedua kaki berada pada satu jaringan.")
 
@@ -670,19 +716,26 @@ private class Noval3DRenderer(
         if (ledRequested) {
             if (parts.none { it.kind == PartKind.LED && it.placed }) issues.add("Pasang LED 5 mm.")
             if (parts.none { it.kind == PartKind.R3 && it.placed }) issues.add("Pasang R3 1 kΩ pembatas arus LED.")
-            if (!same("ext5-vcc", "r3-a")) missing.add("+5V → R3 kaki A")
-            if (!same("r3-b", "led-anode")) missing.add("R3 kaki B → LED anoda")
             if (same("r3-a", "r3-b")) issues.add("R3 tersingkat: kedua kaki berada pada satu jaringan.")
             if (npnRequested) {
                 if (parts.none { it.kind == PartKind.NPN && it.placed }) issues.add("Pasang transistor NPN 2N2222.")
                 if (parts.none { it.kind == PartKind.R4 && it.placed }) issues.add("Pasang R4 1 kΩ untuk basis NPN.")
-                if (!same("esp-GPIO27", "r4-a")) missing.add("GPIO27 → R4 kaki A")
-                if (!same("r4-b", "npn-base")) missing.add("R4 kaki B → NPN basis")
+                if (!((same("ext5-vcc", "r3-a") && same("r3-b", "led-anode")) ||
+                        (same("ext5-vcc", "r3-b") && same("r3-a", "led-anode")))) {
+                    missing.add("+5V → R3 → LED anoda (kedua orientasi resistor diperbolehkan)")
+                }
+                if (!((same("esp-GPIO27", "r4-a") && same("r4-b", "npn-base")) ||
+                        (same("esp-GPIO27", "r4-b") && same("r4-a", "npn-base")))) {
+                    missing.add("GPIO27 → R4 → NPN basis (kedua orientasi resistor diperbolehkan)")
+                }
                 if (!same("npn-collector", "led-cathode")) missing.add("NPN kolektor → LED katoda")
                 if (!same("npn-emitter", "esp-GND")) missing.add("NPN emitor → GND")
                 if (same("r4-a", "r4-b")) issues.add("R4 tersingkat: kedua kaki berada pada satu jaringan.")
             } else {
-                if (!same("esp-GPIO25", "r3-a")) missing.add("GPIO25 → R3 kaki A (LED langsung)")
+                if (!((same("esp-GPIO25", "r3-a") && same("r3-b", "led-anode")) ||
+                        (same("esp-GPIO25", "r3-b") && same("r3-a", "led-anode")))) {
+                    missing.add("GPIO25 → R3 → LED anoda (kedua orientasi resistor diperbolehkan)")
+                }
                 if (!same("led-cathode", "esp-GND")) missing.add("LED katoda → GND")
             }
         }
@@ -704,13 +757,13 @@ private class Noval3DRenderer(
         return Check3DResult(missing.distinct(), issues.distinct(), shorts.distinct())
     }
 
-    private fun buildUnionFind(): CircuitUnionFind {
+    private fun buildUnionFind(includeButtonPress: Boolean = true): CircuitUnionFind {
         val uf = CircuitUnionFind()
         wires.forEach { uf.union(nodeForEndpoint(it.from), nodeForEndpoint(it.to)) }
         if (parts.any { it.kind == PartKind.BUTTON && it.placed }) {
             uf.union(nodeForEndpoint("btn-a1"), nodeForEndpoint("btn-a2"))
             uf.union(nodeForEndpoint("btn-b1"), nodeForEndpoint("btn-b2"))
-            if (buttonPressed) uf.union(nodeForEndpoint("btn-a1"), nodeForEndpoint("btn-b1"))
+            if (buttonPressed && includeButtonPress) uf.union(nodeForEndpoint("btn-a1"), nodeForEndpoint("btn-b1"))
         }
         return uf
     }
@@ -957,6 +1010,87 @@ private class Noval3DRenderer(
         }
     }
 
+    private fun publishElectricalModel() {
+        val uf = buildUnionFind(includeButtonPress = false)
+        fun same(a: String, b: String): Boolean =
+            uf.same(nodeForEndpoint(a), nodeForEndpoint(b))
+        fun placed(kind: PartKind): Boolean = parts.any { it.kind == kind && it.placed }
+
+        val r1EchoSide = listOf("r1-a", "r1-b").firstOrNull { same("sonar-echo", it) }
+        val r1MidSide = when (r1EchoSide) {
+            "r1-a" -> "r1-b"
+            "r1-b" -> "r1-a"
+            else -> null
+        }
+        val r2MidSide = r1MidSide?.let { middle ->
+            listOf("r2-a", "r2-b").firstOrNull { same(middle, it) }
+        }
+        val r2GroundSide = when (r2MidSide) {
+            "r2-a" -> "r2-b"
+            "r2-b" -> "r2-a"
+            else -> null
+        }
+        val sensorConnected = placed(PartKind.HC_SR04) && placed(PartKind.R1) && placed(PartKind.R2) &&
+            same("esp-VIN5V", "sonar-vcc") &&
+            same("esp-GND", "sonar-gnd") &&
+            same("esp-GPIO26", "sonar-trig") &&
+            r1MidSide != null &&
+            same(r1MidSide, "esp-GPIO34") &&
+            r2MidSide != null &&
+            same(r1MidSide, r2MidSide) &&
+            r2GroundSide != null &&
+            same(r2GroundSide, "esp-GND")
+
+        val buttonGpioA = same("esp-GPIO33", "btn-a1") || same("esp-GPIO33", "btn-a2")
+        val buttonGpioB = same("esp-GPIO33", "btn-b1") || same("esp-GPIO33", "btn-b2")
+        val buttonGndA = same("esp-GND", "btn-a1") || same("esp-GND", "btn-a2")
+        val buttonGndB = same("esp-GND", "btn-b1") || same("esp-GND", "btn-b2")
+        val buttonConnected = placed(PartKind.BUTTON) &&
+            ((buttonGpioA && buttonGndB) || (buttonGpioB && buttonGndA))
+
+        val buzzerConnected = placed(PartKind.BUZZER) &&
+            same("esp-3V3", "buzz-vcc") &&
+            same("esp-GND", "buzz-gnd") &&
+            same("esp-GPIO23", "buzz-sig")
+
+        val servoConnected = placed(PartKind.SERVO) && placed(PartKind.POWER) &&
+            same("ext5-vcc", "servo-vcc") &&
+            same("ext5-gnd", "servo-gnd") &&
+            same("ext5-gnd", "esp-GND") &&
+            same("esp-GPIO18", "servo-sig")
+
+        val oledConnected = placed(PartKind.OLED) &&
+            same("esp-3V3", "oled-vcc") &&
+            same("esp-GND", "oled-gnd") &&
+            same("esp-GPIO21", "oled-sda") &&
+            same("esp-GPIO22", "oled-scl")
+
+        fun resistorBridge(source: String, target: String, first: String, second: String): Boolean =
+            (same(source, first) && same(target, second)) ||
+                (same(source, second) && same(target, first))
+
+        val ledDirectConnected = placed(PartKind.LED) && placed(PartKind.R3) &&
+            resistorBridge("esp-GPIO25", "led-anode", "r3-a", "r3-b") &&
+            same("led-cathode", "esp-GND")
+
+        val ledNpnConnected = placed(PartKind.LED) && placed(PartKind.R3) &&
+            placed(PartKind.R4) && placed(PartKind.NPN) && placed(PartKind.POWER) &&
+            resistorBridge("ext5-vcc", "led-anode", "r3-a", "r3-b") &&
+            same("led-cathode", "npn-collector") &&
+            same("npn-emitter", "esp-GND") &&
+            resistorBridge("esp-GPIO27", "npn-base", "r4-a", "r4-b")
+
+        preferences.edit()
+            .putBoolean("device_sensor_connected", sensorConnected)
+            .putBoolean("device_button_connected", buttonConnected)
+            .putBoolean("device_buzzer_connected", buzzerConnected)
+            .putBoolean("device_servo_connected", servoConnected)
+            .putBoolean("device_oled_connected", oledConnected)
+            .putBoolean("device_led_direct_connected", ledDirectConnected)
+            .putBoolean("device_led_npn_connected", ledNpnConnected)
+            .apply()
+    }
+
     @Synchronized fun saveState() {
         val ps = JSONArray()
         parts.forEach {
@@ -966,6 +1100,7 @@ private class Noval3DRenderer(
         val ws = JSONArray()
         wires.forEach { ws.put(JSONObject().put("from", it.from).put("to", it.to)) }
         preferences.edit().putString("parts", ps.toString()).putString("wires", ws.toString()).apply()
+        publishElectricalModel()
     }
 
     private fun loadState() {
@@ -1096,12 +1231,48 @@ private class Noval3DRenderer(
         val json = runCatching {
             JSONObject(preferences.getString("sketch_live_state", "{}") ?: "{}")
         }.getOrNull() ?: return
+
         simulationRunning = json.optBoolean("running", false)
-        ledActive = json.optBoolean("led", false)
-        buzzerActive = json.optBoolean("buzzer", false)
-        servoAngle = json.optInt("servo", 0).coerceIn(0, 180)
-        oledLine1 = json.optString("oled1", "NOVAL SIAP")
-        oledLine2 = json.optString("oled2", "")
+        val gpio = json.optJSONObject("gpio") ?: JSONObject()
+        val pwm = json.optJSONObject("pwm") ?: JSONObject()
+        val tone = json.optJSONObject("toneHz") ?: JSONObject()
+        val gpio25High = gpio.optInt("25", 0) != 0 || pwm.optInt("25", 0) > 0
+        val gpio27High = gpio.optInt("27", 0) != 0 || pwm.optInt("27", 0) > 0
+        val gpio23High = gpio.optInt("23", 0) != 0 || tone.optInt("23", 0) > 0
+
+        // Pin output only drives a component when the virtual circuit has a matching net.
+        ledActive = (gpio25High && preferences.getBoolean("device_led_direct_connected", false)) ||
+            (gpio27High && preferences.getBoolean("device_led_npn_connected", false))
+        buzzerActive = gpio23High && preferences.getBoolean("device_buzzer_connected", false)
+        servoAngle = if (preferences.getBoolean("device_servo_connected", false)) {
+            json.optInt("servo", 0).coerceIn(0, 180)
+        } else 0
+
+        if (preferences.getBoolean("device_oled_connected", false)) {
+            oledLine1 = json.optString("oled1", "NOVAL SIAP")
+            oledLine2 = json.optString("oled2", "")
+        } else {
+            oledLine1 = "OLED BELUM TERHUBUNG"
+            oledLine2 = "Periksa GPIO21/22 dan daya"
+        }
+
+        if (simulationRunning) {
+            val missing = mutableListOf<String>()
+            if (!preferences.getBoolean("device_sensor_connected", false)) missing.add("HC-SR04")
+            if (!preferences.getBoolean("device_button_connected", false)) missing.add("tombol")
+            if (!preferences.getBoolean("device_buzzer_connected", false)) missing.add("buzzer")
+            if (!preferences.getBoolean("device_servo_connected", false)) missing.add("servo")
+            if (!preferences.getBoolean("device_oled_connected", false)) missing.add("OLED")
+            val notice = if (missing.isEmpty()) "" else {
+                "Sketch berjalan; komponen belum terhubung: " + missing.joinToString(", ") + "."
+            }
+            if (notice != lastSketchWiringNotice) {
+                if (notice.isNotEmpty()) report(notice)
+                lastSketchWiringNotice = notice
+            }
+        } else {
+            lastSketchWiringNotice = ""
+        }
         dirty = true
     }
 

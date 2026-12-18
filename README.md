@@ -2,13 +2,13 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.1.3
+## Current development stage: 1.2.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
 - Native OpenGL ES 2.0 3D workbench with orbit/zoom camera, component models, breadboard-hole snapping, rotation, and footprint collision rejection.
 - Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
-- Native NOVAL Sketch IDE with Arduino-subset virtual BUILD/RUN, Serial Monitor, live GPIO-to-3D output state, .ino export, and a USB-OTG ESP32 firmware flasher for validated build bundles.
+- Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime, Serial Monitor, pin mode/output/input state, HC-SR04 pulse timing, ADC/PWM input/output, circuit-aware 3D component responses, .ino export, and USB-OTG ESP32 firmware flashing.
 - 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, and four-pin tactile pushbutton.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
@@ -21,7 +21,11 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 
 ## NOVAL SKETCH IDE — coding dan virtual run
 
-Versi 1.0.0 menambahkan editor sketch native. Buka **MEJA 3D → KODE**. Tulis atau ubah sketch, tekan **BUILD** untuk memeriksa grammar Arduino subset, lalu **RUN** untuk menjalankan fungsi setup() dan loop() pada virtual board. **STOP** menghentikan loop. Console menunjukkan output Serial.print/println dan perubahan GPIO. Keluaran GPIO25/GPIO27, GPIO23, dan Servo GPIO18 disinkronkan ke tampilan 3D; slider jarak menjadi input pulseIn(ECHO).
+Versi 1.2.0 meningkatkan editor sketch native. Buka **MEJA 3D → KODE**. Tulis atau ubah sketch, tekan **BUILD** untuk memeriksa grammar Arduino subset, lalu **RUN** untuk menjalankan setup() dan loop() pada virtual GPIO engine. **STOP** menghentikan loop dan mengembalikan output virtual ke LOW. Console menunjukkan Serial.print/println, konfigurasi pin, dan perubahan GPIO.
+
+Kode kini mengendalikan komponen 3D berdasarkan nomor pin: GPIO25 menggerakkan LED langsung jika rangkaiannya tersambung, GPIO27 menggerakkan basis NPN jika jalur transistor tersambung, GPIO23 mengendalikan buzzer jika kabel sinyal/daya benar, dan Servo GPIO18 bergerak jika sinyal serta catu eksternal tersambung. Jika komponen atau kabel belum terpasang, komponen tersebut tidak menyala/bergerak dan status menjelaskan koneksi yang kurang.
+
+Model HC-SR04 memerlukan pulsa TRIG GPIO26 sekurangnya 10 µs sebelum pulseIn(GPIO34, HIGH, timeout) mengembalikan waktu ECHO virtual sekitar 58 µs per cm. Tanpa sensor atau pembagi ECHO yang tersambung di papan 3D, pulseIn mengembalikan 0. Contoh sketch menganggap timeout/no-echo sebagai jalur kosong, bukan jarak 0 cm. Tombol GPIO33 memakai INPUT_PULLUP aktif-rendah. Slider **ADC32** mengatur nilai analogRead(GPIO32) dari 0 sampai 4095; slider **JARAK** mengatur input sensor ultrasonik. Tombol **API / PETUNJUK** di editor menjelaskan API yang didukung.
 
 Subset yang didukung: deklarasi variabel dasar, konstanta dan #define sederhana; fungsi setup/loop dan fungsi pengguna sederhana; if/else, while, for dasar, return, break; operator aritmetika/logika/perbandingan, ternary, ++/--; pinMode, digitalWrite/Read, analogWrite/Read, delay, delayMicroseconds, millis/micros, pulseIn, map, constrain, min/max/abs/sqrt; Serial.begin/print/println; dukungan terbatas untuk objek ESP32Servo melalui attach(pin) dan write(angle). API khusus NOVAL: servoWrite, tone, oledPrint.
 
@@ -29,7 +33,7 @@ Tombol **EKSPOR .INO** menyimpan sumber Arduino standar. Untuk firmware fisik, m
 
 ### Mode virtual dan perangkat fisik berbeda
 
-BUILD/RUN dalam aplikasi menggunakan interpreter subset yang berjalan di Android. Interpreter menjalankan bagian kode yang didukung dan menggerakkan model GPIO/komponen NOVAL. Ia **tidak** menghasilkan firmware .bin, bukan compiler Xtensa/ESP-IDF/Arduino Core, dan tidak mengunggah sketch ke ESP32. Pointer, template, class kompleks, interrupt, task FreeRTOS, serta sebagian besar library pihak ketiga belum didukung.
+BUILD/RUN dalam aplikasi menggunakan interpreter subset yang berjalan di Android. Interpreter menjalankan fungsi sketch yang didukung serta memodelkan GPIO, input sensor, timer virtual, PWM, dan beberapa aktuator. Model rangkaian 3D menghubungkan sinyal keluaran ke komponen hanya jika koneksi kabel/terminal sesuai. Ini membuat latihan kode dan wiring saling terkait, tetapi tetap **bukan** emulasi listrik/CPU penuh. Pointer, template, array, struct/class kompleks, interrupt, task FreeRTOS, dan sebagian besar library pihak ketiga belum didukung.
 
 Untuk menjalankan firmware sungguhan, gunakan workflow **Build ESP32 firmware** untuk compile Arduino C++ dengan toolchain ESP32 yang nyata. Setelah ZIP build diunduh, fitur **FLASH ESP32** memakai USB OTG, driver USB serial, protokol SLIP ROM-loader, penulisan beberapa region flash, dan verifikasi MD5 setiap bagian. Implementasi flasher saat ini ditujukan hanya untuk ESP32 klasik / ESP32-WROOM-32 dan board USB-UART yang didukung library; ESP32-C3/S2/S3/C6 belum didukung. Kode dari editor belum otomatis dikirim ke workflow: sketch harus lebih dahulu disimpan ke folder proyek GitHub. Keberhasilan RUN virtual tidak berarti firmware sudah terpasang di board fisik.
 
@@ -113,7 +117,7 @@ R1 (1 kΩ) and R2 (1.5 kΩ) can be placed on any pair of different breadboard st
 
 ## Simulation limits
 
-The in-app **RUN DEMO** executes a built-in Kotlin behavior model. It does not compile arbitrary Arduino C++ sketches and is not a cycle-accurate ESP32 processor emulator. Its sensor value and actuator outputs are virtual. The breadboard model checks connectivity for this specific NOVAL learning circuit and the documented optional LED/button paths; it is not a general-purpose SPICE simulator and does not calculate arbitrary analog voltage, current, power, signal timing, or component tolerances. The built-in virtual pushbutton is a logic control, not a physical momentary-contact simulation.
+There are two different run modes. **RUN DEMO** executes the built-in example behavior; **KODE → RUN** interprets the supported Arduino subset in setup()/loop() and updates virtual GPIO state. The GPIO engine models ESP32 classic pin restrictions, INPUT_PULLUP, an HC-SR04 trigger/echo pulse model, adjustable ADC GPIO32 input, 8-bit PWM, Serial output, and selected actuator APIs. The 3D renderer gates LED, NPN, buzzer, servo and OLED indicators using the saved virtual wiring graph. It is still not a cycle-accurate Xtensa processor emulator or a general SPICE simulator: it does not calculate arbitrary analog voltage, current, power, transistor gain/heat, supply droop, RF, or component tolerances. Third-party Arduino libraries are not executed by the in-app interpreter.
 
 For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `wokwi/`:
 - Instructions: [wokwi/README.md](wokwi/README.md)
