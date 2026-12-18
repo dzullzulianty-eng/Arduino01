@@ -29,7 +29,7 @@ class NovalSimulationModelsTest {
         now += 20_000_000L
         assertEquals(23_000L, clock.micros())
         clock.advanceMicros(50_000L)
-        assertEquals(60_000L, clock.micros())
+        assertEquals(73_000L, clock.micros())
     }
 
     @Test
