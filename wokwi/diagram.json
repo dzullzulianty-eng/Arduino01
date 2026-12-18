@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "author": "NOVAL Robot Lab",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp",
+      "top": 40,
+      "left": 20,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "sonar",
+      "top": -120,
+      "left": 350,
+      "attrs": {
+        "distance": "45"
+      }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled",
+      "top": -150,
+      "left": -250,
+      "attrs": {
+        "i2cAddress": "0x3c"
+      }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo",
+      "top": 250,
+      "left": 360,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "buzzer",
+      "top": 310,
+      "left": 140,
+      "attrs": {
+        "volume": "0.25"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_top",
+      "top": 5,
+      "left": 270,
+      "attrs": {
+        "value": "1000"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_bottom",
+      "top": 90,
+      "left": 270,
+      "attrs": {
+        "value": "2000"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX0",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX0",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "oled:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "oled:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "oled:SDA",
+      "esp:D21",
+      "green",
+      []
+    ],
+    [
+      "oled:SCL",
+      "esp:D22",
+      "blue",
+      []
+    ],
+    [
+      "sonar:VCC",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "sonar:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "sonar:TRIG",
+      "esp:D5",
+      "green",
+      []
+    ],
+    [
+      "sonar:ECHO",
+      "r_top:1",
+      "orange",
+      []
+    ],
+    [
+      "r_top:2",
+      "esp:D34",
+      "orange",
+      []
+    ],
+    [
+      "esp:D34",
+      "r_bottom:1",
+      "orange",
+      []
+    ],
+    [
+      "r_bottom:2",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "servo:V+",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "servo:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "servo:PWM",
+      "esp:D18",
+      "purple",
+      []
+    ],
+    [
+      "buzzer:1",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "buzzer:2",
+      "esp:D23",
+      "cyan",
+      []
+    ]
+  ],
+  "serialMonitor": {
+    "display": "always",
+    "collapse": false
+  },
+  "dependencies": {}
+}
