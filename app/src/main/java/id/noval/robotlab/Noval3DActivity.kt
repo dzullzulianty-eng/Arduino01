@@ -927,7 +927,7 @@ private class Noval3DRenderer(
                     "REVERSED" -> issues.add("C1 terpasang terbalik: periksa polaritas kapasitor elektrolit.")
                     "OVER_VOLTAGE" -> issues.add("C1 menerima tegangan di atas rating model 6.3 V.")
                     "POWER_FAULT" -> shorts.add("Sumber rangkaian RC bertabrakan; periksa GPIO dan rail suplai.")
-                    "INVALID" -> issues.add("C1 atau langkah waktu RC memiliki nilai tidak valid.")
+                    "INVALID", "INVALID_DT" -> issues.add("C1 atau langkah waktu RC memiliki nilai tidak valid.")
                     "BYPASSED" -> issues.add("C1 ter-bypass: kedua terminal berada pada node yang sama.")
                     "FLOATING", "OPEN" -> missing.add("C1 belum berada pada jaringan RC yang memiliki referensi tegangan.")
                 }
@@ -1570,6 +1570,7 @@ private class Noval3DRenderer(
         // simulator clock; do not integrate a long pause as one enormous step.
         val stepMicros = elapsedMicros.coerceAtMost(50_000L)
         transientLastStepNanos = now
+        lastTransientStepMicros = stepMicros
 
         val uf = buildUnionFind()
         fun node(id: String): String = uf.find(nodeForEndpoint(id))
@@ -1604,8 +1605,11 @@ private class Noval3DRenderer(
         for (pin in 0..39) {
             val key = pin.toString()
             val mode = pinModes.optString(key, "")
+            val toneFrequency = tone.optInt(key, 0)
+            val toneIsSupported = toneFrequency in
+                NovalBuzzerModel.MIN_SIGNAL_FREQUENCY_HZ..NovalBuzzerModel.MAX_SIGNAL_FREQUENCY_HZ
             val explicitPwmDuty = if (pwm.has(key)) pwm.optInt(key, 0).coerceIn(0, 255)
-                else if (tone.optInt(key, 0) > 0) 128 else null
+                else if (toneIsSupported) 128 else null
             val outputVoltage = NovalTransientElectricalModel.digitalOutputVoltage(
                 mode = mode,
                 logicLevel = gpio.optInt(key, 0),
