@@ -77,6 +77,26 @@ class NovalTransientElectricalModelTest {
     }
 
     @Test
+    fun capacitorEsrBranchCurrentBalancesCapacitorAndLeakageCurrents() {
+        val capacitorWithEsrAndLeakage = listOf(
+            TransientCapacitor(
+                "C1", "CAP_PLUS", "GND", 100e-6,
+                leakageResistanceOhms = 1_000_000.0,
+                esrOhms = 10.0
+            )
+        )
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            supply, resistor, capacitorWithEsrAndLeakage, emptyMap(), 0.01
+        )
+        val point = result.capacitors["C1"]!!
+        assertEquals(
+            point.currentMilliAmps!! + point.leakageCurrentMilliAmps!!,
+            point.seriesBranchCurrentMilliAmps!!,
+            1e-9
+        )
+    }
+
+    @Test
     fun internalDielectricLeakageDischargesCoreWithOpenExternalLeadBehindEsr() {
         val leakyEsrCapacitor = listOf(
             TransientCapacitor(
