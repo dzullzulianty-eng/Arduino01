@@ -157,8 +157,11 @@ class NovalTransientElectricalModelTest {
     @Test
     fun gpioElectricalFactoryRejectsInvalidPinsAndVoltages() {
         assertEquals(null, NovalGpioElectricalModel.source(-1, 3.3))
+        assertEquals(null, NovalGpioElectricalModel.source(34, 3.3))
+        assertEquals(null, NovalGpioElectricalModel.source(39, 3.3))
         assertEquals(null, NovalGpioElectricalModel.source(25, Double.NaN))
         assertEquals(null, NovalGpioElectricalModel.source(25, 5.0))
+        assertEquals(null, NovalGpioElectricalModel.seriesResistor(34, "PIN"))
         assertEquals(null, NovalGpioElectricalModel.seriesResistor(40, "PIN"))
         assertEquals(null, NovalGpioElectricalModel.seriesResistor(25, " "))
     }
