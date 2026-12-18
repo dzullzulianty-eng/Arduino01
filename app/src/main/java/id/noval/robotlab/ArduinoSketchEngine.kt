@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import org.json.JSONObject
 import java.util.ArrayDeque
 import kotlin.math.abs
@@ -702,8 +703,9 @@ private class SketchVirtualMachine(
                 loopDelayMs = (loopDelayMs + (microseconds + 999L) / 1_000L).coerceAtMost(5_000)
                 0.0
             }
-            "millis" -> (io.micros() / 1_000L).toDouble()
-            "micros" -> io.micros().toDouble()
+            // ESP32 Arduino uses 32-bit unsigned long for millis()/micros().
+            "millis" -> ((io.micros() / 1_000L) and 0xFFFF_FFFFL).toDouble()
+            "micros" -> (io.micros() and 0xFFFF_FFFFL).toDouble()
             "Serial.begin" -> 0.0
             "Serial.print" -> { io.serial(text(a), false); 0.0 }
             "Serial.println" -> { io.serial(text(a), true); 0.0 }
@@ -926,7 +928,7 @@ object SketchRuntimeSession {
     private var buttonProvider: () -> Boolean = { false }
     private val logLines = ArrayDeque<String>()
     private var serialPending = ""
-    private val simulationClock = NovalSimulationClock()
+    private val simulationClock = NovalSimulationClock { SystemClock.elapsedRealtimeNanos() }
     private var triggerHighAtMicros: Long? = null
     private var ultrasonicTriggerReady = false
     private val servoAngles = mutableMapOf<Int, Int>()
