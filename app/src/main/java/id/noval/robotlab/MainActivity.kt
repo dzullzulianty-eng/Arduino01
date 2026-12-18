@@ -44,6 +44,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private var passed = false
     private var statusMessage = "Sambungkan pin komponen, lalu tekan PERIKSA."
     private var contentHeight = 1220f
+    private var wireListTop = 1100f
     private var screenW = 360f
     private var screenH = 700f
 
@@ -92,20 +93,20 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     init { isFocusable = true }
 
     private fun dp(v: Float) = v * density
-    private fun rect(l: Float, t: Float, r: Float, b: Float) = RectF(dp(l), dp(t), dp(r), dp(b))
+    private fun rect(l: Float, t: Float, r: Float, b: Float) = RectF(l, t, r, b)
 
     private fun fill(color: Int) { p.color = color; p.style = Paint.Style.FILL; p.strokeWidth = dp(1f) }
-    private fun stroke(color: Int, width: Float = 1f) { p.color = color; p.style = Paint.Style.STROKE; p.strokeWidth = dp(width) }
+    private fun stroke(color: Int, width: Float = 1f) { p.color = color; p.style = Paint.Style.STROKE; p.strokeWidth = width }
     private fun rr(c: Canvas, r: RectF, radius: Float, color: Int, outline: Int? = null) {
-        fill(color); c.drawRoundRect(r, dp(radius), dp(radius), p)
+        fill(color); c.drawRoundRect(r, radius, radius, p)
         if (outline != null) { stroke(outline); c.drawRoundRect(r, dp(radius), dp(radius), p) }
     }
     private fun txt(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
-        fill(color); p.textSize = dp(size); p.typeface = if (bold) android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) else android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        fill(color); p.textSize = size; p.typeface = if (bold) android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) else android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
         c.drawText(s, dp(x), dp(y), p)
     }
     private fun centerTxt(c: Canvas, s: String, r: RectF, size: Float, color: Int, bold: Boolean = true) {
-        fill(color); p.textSize = dp(size); p.typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+        fill(color); p.textSize = size; p.typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
         val x = r.centerX() - p.measureText(s) / 2f
         val y = r.centerY() - (p.ascent() + p.descent()) / 2f
         c.drawText(s, x, y, p)
@@ -131,7 +132,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     }
 
     private fun drawHeader(c: Canvas) {
-        fill(Color.rgb(12, 21, 35)); c.drawRect(0f, 0f, width.toFloat(), dp(64f), p)
+        fill(Color.rgb(12, 21, 35)); c.drawRect(0f, 0f, screenW, 64f, p)
         rr(c, rect(14f, 11f, 54f, 51f), 12f, cyan)
         centerTxt(c, "N", rect(14f, 11f, 54f, 51f), 22f, Color.rgb(5, 25, 35))
         txt(c, "NOVAL ROBOT LAB", 64f, 29f, 16f, text, true)
@@ -159,7 +160,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val statusBorder = if (checked && passed) Color.rgb(35, 139, 99) else if (checked) Color.rgb(155, 55, 75) else border
         rr(c, status, 12f, statusFill, statusBorder)
         fill(if (checked && passed) green else if (checked) red else muted)
-        c.drawCircle(dp(33f), dp(211f), dp(5f), p)
+        c.drawCircle(33f, 211f, 5f, p)
         txt(c, if (checked && passed) "RANGKAIAN BENAR" else if (checked) "PERLU DIPERBAIKI" else "BELUM DIPERIKSA", 47f, 215f, 12f, text, true)
         txt(c, statusMessage.take(82), 47f, 235f, 10f, muted)
 
@@ -172,7 +173,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             drawModule(c, module, 16f, y, w - 32f, index)
             y += module.height + 10f
         }
-        contentHeight = y + 190f
+        wireListTop = y + 118f
+        contentHeight = wireListTop + max(1, wires.size) * 31f + 75f
         txt(c, "PETUNJUK KESELAMATAN", 16f, y + 7f, 11f, yellow, true)
         rr(c, rect(16f, y + 18f, w - 16f, y + 98f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
         txt(c, "GPIO ESP32 hanya aman untuk sinyal 3.3V.", 28f, y + 41f, 10f, text, true)
@@ -187,7 +189,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val chip = rect(x + w * .34f, y + 76f, x + w * .66f, y + 148f)
         rr(c, chip, 8f, Color.rgb(14, 36, 42), Color.rgb(87, 143, 137))
         centerTxt(c, "ESP32", chip, 14f, Color.rgb(165, 231, 214))
-        centerTxt(c, "WROOM", rect(chip.left, chip.top + dp(22f), chip.right, chip.bottom), 9f, muted, false)
+        centerTxt(c, "WROOM", rect(chip.left, chip.top + 22f, chip.right, chip.bottom), 9f, muted, false)
         txt(c, "USB", x + w * .46f, y + 179f, 9f, muted, true)
 
         val startY = y + 57f
@@ -247,13 +249,13 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 }
                 stroke(Color.argb(90, 0, 0, 0), 7f); c.drawPath(path, p)
                 stroke(color, 3f); c.drawPath(path, p)
-                fill(color); c.drawCircle(ax, ay, dp(3f), p); c.drawCircle(bx, by, dp(3f), p)
+                fill(color); c.drawCircle(ax, ay, 3f, p); c.drawCircle(bx, by, 3f, p)
             }
         }
     }
 
     private fun drawWireList(c: Canvas) {
-        val y = contentHeight - 80f
+        val y = wireListTop
         txt(c, "KABEL TERPASANG  •  ${wires.size}", 16f, y, 11f, cyan, true)
         if (wires.isEmpty()) {
             txt(c, "Belum ada kabel. Mulai dengan OLED.", 16f, y + 23f, 10f, muted)
@@ -263,7 +265,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             val row = rect(16f, y + 11f + i * 31f, screenW - 16f, y + 38f + i * 31f)
             wireRects.add(Pair(row, i))
             rr(c, row, 7f, panel, border)
-            fill(wireColor(wire)); c.drawCircle(dp(27f), dp(row.centerY()), dp(3f), p)
+            fill(wireColor(wire)); c.drawCircle(27f, row.centerY(), 3f, p)
             txt(c, "${pretty(wire.from)}  ↔  ${pretty(wire.to)}", 37f, row.centerY() + 3.5f, 9f, text)
             txt(c, "×", screenW - 31f, row.centerY() + 4f, 16f, red, true)
         }
@@ -289,7 +291,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         }
     }
 
-    private fun hit(r: RectF, x: Float, y: Float) = r.contains(dp(x), dp(y))
+    private fun hit(r: RectF, x: Float, y: Float) = r.contains(x, y)
 
     private fun handleTap(x: Float, y: Float) {
         val w = screenW
