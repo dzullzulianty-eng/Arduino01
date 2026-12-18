@@ -3,8 +3,8 @@
  * This Wokwi example uses the simulator's passive piezo buzzer.
  *
  * Libraries: ESP32Servo, Adafruit GFX Library, Adafruit SSD1306
- * HC-SR04 ECHO uses a 1k/2k divider. LED uses a 1k series resistor.
- * GPIO33 pushbutton uses INPUT_PULLUP; pressed = LOW.
+ * HC-SR04 ECHO uses a 1k/1.5k divider; GPIO26 is used for TRIG to avoid strap GPIO5.
+ * LED uses a 1k series resistor; GPIO33 button uses INPUT_PULLUP (pressed = LOW).
  */
 
 #include <Wire.h>
@@ -12,7 +12,7 @@
 #include <Adafruit_SSD1306.h>
 #include <ESP32Servo.h>
 
-constexpr uint8_t TRIG_PIN = 5;
+constexpr uint8_t TRIG_PIN = 26;
 constexpr uint8_t ECHO_PIN = 34;
 constexpr uint8_t SERVO_PIN = 18;
 constexpr uint8_t BUZZER_PIN = 23;

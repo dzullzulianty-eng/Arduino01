@@ -27,10 +27,12 @@ private data class Terminal(val id: String, val label: String, val kind: String)
 private data class Wire(val from: String, val to: String)
 private data class Module(val title: String, val description: String, val terminals: List<Terminal>, val height: Float)
 private data class ResistorPlacement(val id: String, val value: String, val firstHole: String, val secondHole: String)
+private data class CircuitSnapshot(val wires: List<Wire>, val resistors: List<ResistorPlacement>)
 private data class CircuitValidation(
     val missingNets: List<String>,
     val shortedNets: List<String>,
-    val resistorIssues: List<String>
+    val resistorIssues: List<String>,
+    val checkedNets: List<Pair<String, List<String>>>
 ) {
     val passed: Boolean get() = missingNets.isEmpty() && shortedNets.isEmpty() && resistorIssues.isEmpty()
 }
@@ -46,6 +48,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private val simButtonRects = mutableMapOf<String, RectF>()
     private val wires = mutableListOf<Wire>()
     private val resistorPlacements = mutableListOf<ResistorPlacement>()
+    private val undoHistory = mutableListOf<CircuitSnapshot>()
+    private var checkedValidation: CircuitValidation? = null
     private var placingResistorValue: String? = null
     private var placingResistorId: String? = null
     private var resistorFirstHole: String? = null
@@ -87,7 +91,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
     // 30-pin ESP32 DevKit V1 style layout. GPIO34/35/36/39 are input-only.
     // Physical order for common DOIT ESP32 DevKit V1 30-pin boards, antenna at top / USB at bottom.
-    private val leftPins = listOf("EN", "GPIO36", "GPIO39", "GPIO34", "GPIO35", "GPIO32", "GPIO33", "GPIO25", "GPIO26", "GPIO27", "GPIO14", "GPIO12", "GPIO13", "GND", "VIN5V")
+    private val leftPins = listOf("EN", "GPIO39", "GPIO36", "GPIO34", "GPIO35", "GPIO32", "GPIO33", "GPIO25", "GPIO26", "GPIO27", "GPIO14", "GPIO12", "GPIO13", "GND", "VIN5V")
     private val rightPins = listOf("GPIO23", "GPIO22", "GPIO1", "GPIO3", "GPIO21", "GPIO19", "GPIO18", "GPIO5", "GPIO17", "GPIO16", "GPIO4", "GPIO2", "GPIO15", "GND2", "3V3")
 
     private val modules = listOf(
@@ -128,7 +132,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         "I2C SDA" to listOf("esp-GPIO21", "oled-sda"),
         "I2C SCL" to listOf("esp-GPIO22", "oled-scl"),
         "HC-SR04 +5V" to listOf("esp-VIN5V", "sonar-vcc"),
-        "HC-SR04 TRIG" to listOf("esp-GPIO5", "sonar-trig"),
+        "HC-SR04 TRIG" to listOf("esp-GPIO26", "sonar-trig"),
         "SERVO +5V" to listOf("ext5-vcc", "servo-vcc"),
         "SERVO SIGNAL" to listOf("esp-GPIO18", "servo-sig"),
         "BUZZER SIGNAL" to listOf("esp-GPIO23", "buzz-sig")
@@ -181,7 +185,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, rect(14f, 11f, 54f, 51f), 12f, cyan)
         centerTxt(c, "N", rect(14f, 11f, 54f, 51f), 22f, Color.rgb(5, 25, 35))
         txt(c, "NOVAL ROBOT LAB", 64f, 29f, 16f, text, true)
-        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.5.0", 64f, 45f, 9f, muted)
+        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.6.0", 64f, 45f, 9f, muted)
         txt(c, "BETA", screenW - 49f, 34f, 10f, cyan, true)
     }
 
@@ -228,12 +232,13 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 y += module.height + 10f
             }
             txt(c, "PETUNJUK KESELAMATAN", 16f, y + 7f, 11f, yellow, true)
-            rr(c, rect(16f, y + 18f, w - 16f, y + 112f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
-            txt(c, "GPIO ESP32 hanya aman untuk sinyal 3.3V.", 28f, y + 40f, 10f, text, true)
-            txt(c, "ECHO 5V: resistor 1kΩ seri → GPIO34; 2kΩ ke GND.", 28f, y + 59f, 8.5f, muted)
-            txt(c, "Hasil pembagi dari 5V ≈ 3.33V pada GPIO.", 28f, y + 77f, 9f, muted)
-            txt(c, "Servo perlu 5V eksternal dan GND bersama.", 28f, y + 95f, 9f, muted)
-            wireListTop = y + 142f
+            rr(c, rect(16f, y + 18f, w - 16f, y + 132f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
+            txt(c, "GPIO ESP32 memakai logika 3.3V; jangan beri sinyal 5V.", 28f, y + 40f, 9.2f, text, true)
+            txt(c, "ECHO: 1kΩ seri → GPIO34; 1.5kΩ dari titik tengah ke GND.", 28f, y + 58f, 8.2f, muted)
+            txt(c, "Pembagi nominal 5V menghasilkan sekitar 3.0V.", 28f, y + 76f, 8.7f, muted)
+            txt(c, "TRIG memakai GPIO26 agar tidak memakai strap GPIO5.", 28f, y + 94f, 8.3f, muted)
+            txt(c, "Servo perlu 5V eksternal dan GND bersama.", 28f, y + 112f, 8.7f, muted)
+            wireListTop = y + 162f
             contentHeight = wireListTop + max(1, wires.size) * 31f + resistorPlacements.size * 27f + 112f
         } else {
             drawSimulation(c, w)
@@ -273,20 +278,20 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, body, 13f, Color.rgb(221, 225, 220), Color.rgb(148, 160, 158))
         rr(c, rect(x + 5f, y + 5f, x + w - 5f, y + h - 5f), 10f, Color.rgb(235, 237, 232), Color.rgb(197, 204, 200))
         txt(c, "BREADBOARD MINI", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
-        txt(c, "15 KOLOM • A–E / F–J: 5 LUBANG TIAP STRIP", x + 12f, y + 35f, 6f, Color.rgb(96, 109, 106))
+        txt(c, "15 KOLOM • R1 1kΩ / R2 1.5kΩ / R3 1kΩ", x + 12f, y + 35f, 5.8f, Color.rgb(96, 109, 106))
 
-        val r1 = rect(x + w - 229f, y + 7f, x + w - 158f, y + 29f)
-        val r2 = rect(x + w - 153f, y + 7f, x + w - 82f, y + 29f)
-        val r3 = rect(x + w - 77f, y + 7f, x + w - 7f, y + 29f)
+        val r1 = rect(x + w - 164f, y + 7f, x + w - 115f, y + 29f)
+        val r2 = rect(x + w - 109f, y + 7f, x + w - 60f, y + 29f)
+        val r3 = rect(x + w - 54f, y + 7f, x + w - 5f, y + 29f)
         breadboardButtonRects["place-r1"] = r1
         breadboardButtonRects["place-r2"] = r2
         breadboardButtonRects["place-r3"] = r3
         rr(c, r1, 6f, if (placingResistorId == "R1") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
         rr(c, r2, 6f, if (placingResistorId == "R2") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
         rr(c, r3, 6f, if (placingResistorId == "R3") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
-        centerTxt(c, "R1 1kΩ", r1, 7f, Color.rgb(33, 48, 52))
-        centerTxt(c, "R2 2kΩ", r2, 7f, Color.rgb(33, 48, 52))
-        centerTxt(c, "R3 1kΩ", r3, 7f, Color.rgb(33, 48, 52))
+        centerTxt(c, "R1", r1, 7f, Color.rgb(33, 48, 52))
+        centerTxt(c, "R2", r2, 7f, Color.rgb(33, 48, 52))
+        centerTxt(c, "R3", r3, 7f, Color.rgb(33, 48, 52))
 
         val gridLeft = x + 39f
         val gridRight = x + w - 25f
@@ -397,17 +402,18 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         c.drawLine(-distance / 2f, 0f, -bodyLength / 2f, 0f, p)
         c.drawLine(bodyLength / 2f, 0f, distance / 2f, 0f, p)
         rr(c, rect(-bodyLength / 2f, -3.7f, bodyLength / 2f, 3.7f), 3f, Color.rgb(210, 185, 139), Color.rgb(138, 112, 77))
-        val bands = if (placement.value == "1kΩ") {
-            listOf(Color.rgb(115, 69, 39), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
-        } else {
-            listOf(Color.rgb(185, 55, 42), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+        val bands = when (placement.value) {
+            "1kΩ" -> listOf(Color.rgb(115, 69, 39), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+            "1.5kΩ" -> listOf(Color.rgb(115, 69, 39), Color.rgb(74, 138, 74), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+            else -> listOf(Color.rgb(185, 55, 42), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
         }
         val offsets = listOf(-bodyLength * .30f, -bodyLength * .10f, bodyLength * .10f, bodyLength * .30f)
         offsets.forEachIndexed { index, offset ->
             fill(bands[index])
-            c.drawRect(cx + offset - 0.8f, cy - 3.5f, cx + offset + 0.8f, cy + 3.5f, p)
+            c.drawRect(offset - 0.8f, -3.5f, offset + 0.8f, 3.5f, p)
         }
         c.restore()
+        txt(c, placement.id, cx - 4f, cy - 6f, 5f, Color.rgb(65, 70, 58), true)
     }
 
     private fun buildConnectivity(): Map<String, String> {
@@ -515,7 +521,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val roots = buildConnectivity()
         val resistorIssues = mutableListOf<String>()
         val r1 = resistorPlacements.firstOrNull { it.id == "R1" && it.value == "1kΩ" }
-        val r2 = resistorPlacements.firstOrNull { it.id == "R2" && it.value == "2kΩ" }
+        val r2 = resistorPlacements.firstOrNull { it.id == "R2" && it.value == "1.5kΩ" }
         val r3 = resistorPlacements.firstOrNull { it.id == "R3" }
         val ledRequested = resistorPlacements.any { it.id == "R3" } ||
             wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
@@ -523,7 +529,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val buttonRequested = buttonOrientation != null
 
         if (r1 == null) resistorIssues.add("Resistor R1 1kΩ belum dipasang.")
-        if (r2 == null) resistorIssues.add("Resistor R2 2kΩ belum dipasang.")
+        if (r2 == null) resistorIssues.add("Resistor R2 1.5kΩ belum dipasang.")
         if (resistorPlacements.count { it.id == "R1" } > 1) resistorIssues.add("R1 terpasang lebih dari satu kali.")
         if (resistorPlacements.count { it.id == "R2" } > 1) resistorIssues.add("R2 terpasang lebih dari satu kali.")
         if (ledRequested) {
@@ -612,14 +618,14 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             shorts.add("Sinyal ECHO tersambung ke GND.")
         }
 
-        return CircuitValidation(missing, shorts.distinct(), resistorIssues)
+        return CircuitValidation(missing, shorts.distinct(), resistorIssues, netsForCheck)
     }
 
     private fun wireCheckedColor(wire: Wire): Int? {
         val roots = buildConnectivity()
         val wireRootA = roots[wire.from] ?: wire.from
         val wireRootB = roots[wire.to] ?: wire.to
-        val activeNets = requiredNets + activeOptionalNets(roots)
+        val activeNets = checkedValidation?.checkedNets ?: requiredNets
         val touchedNets = activeNets.indices.filter { index ->
             activeNets[index].second.any { member ->
                 val root = roots[member] ?: member
@@ -673,13 +679,11 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
         rr(c, rect(16f, 908f, w - 16f, 1081f), 12f, Color.rgb(9, 16, 27), border)
         txt(c, "LOGIKA DEMO ARDUINO", 28f, 933f, 10f, cyan, true)
-        txt(c, "if (distanceCm < 20) {", 28f, 959f, 10f, text)
-        txt(c, "  servo.write(90);", 28f, 978f, 10f, text)
-        txt(c, "  digitalWrite(BUZZER, HIGH);", 28f, 997f, 10f, text)
-        txt(c, "} else {", 28f, 1016f, 10f, text)
-        txt(c, "  servo.write(0);", 28f, 1035f, 10f, text)
-        txt(c, "  digitalWrite(BUZZER, LOW);", 28f, 1054f, 10f, text)
-        txt(c, "}", 28f, 1071f, 10f, text)
+        txt(c, "bool obstacle = distanceCm < 20;", 28f, 959f, 9f, text)
+        txt(c, "servo.write(obstacle ? 90 : 0);", 28f, 978f, 9f, text)
+        txt(c, "digitalWrite(BUZZER, obstacle);", 28f, 997f, 9f, text)
+        txt(c, "digitalWrite(LED, obstacle || buttonPressed);", 28f, 1016f, 8.6f, text)
+        txt(c, "// INPUT_PULLUP: tombol ditekan = LOW", 28f, 1035f, 8.4f, muted)
 
         rr(c, rect(16f, 1093f, w - 16f, 1175f), 12f, if (simulationRunning) Color.rgb(15, 49, 45) else panel, if (simulationRunning) Color.rgb(35, 128, 98) else border)
         txt(c, if (simulationRunning) "DEMO DIJALANKAN" else "STATUS SIMULASI", 28f, 1119f, 10f, if (simulationRunning) green else muted, true)
@@ -910,10 +914,10 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         c.drawLine(cx + 30f, cy, cx + 45f, cy, p)
         val body = rect(cx - 30f, cy - 4.5f, cx + 30f, cy + 4.5f)
         rr(c, body, 4f, Color.rgb(205, 180, 129), Color.rgb(236, 218, 177))
-        val bands = if (label.startsWith("1")) {
-            listOf(Color.rgb(115, 69, 39), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
-        } else {
-            listOf(Color.rgb(185, 55, 42), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+        val bands = when (label) {
+            "1kΩ" -> listOf(Color.rgb(115, 69, 39), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+            "1.5kΩ" -> listOf(Color.rgb(115, 69, 39), Color.rgb(74, 138, 74), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
+            else -> listOf(Color.rgb(185, 55, 42), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
         }
         listOf(-14f, -5f, 5f, 14f).forEachIndexed { index, offset ->
             fill(bands[index])
@@ -1004,6 +1008,33 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
     private fun hit(r: RectF, x: Float, y: Float) = r.contains(x, y)
 
+    private fun saveCircuitUndo() {
+        undoHistory.add(CircuitSnapshot(wires.toList(), resistorPlacements.toList()))
+        if (undoHistory.size > 40) undoHistory.removeAt(0)
+    }
+
+    private fun undoCircuitEdit() {
+        if (placingResistorValue != null) {
+            placingResistorValue = null
+            placingResistorId = null
+            resistorFirstHole = null
+            statusMessage = "Pemasangan resistor dibatalkan."
+        } else if (undoHistory.isEmpty()) {
+            selected = null
+            statusMessage = "Belum ada perubahan rangkaian untuk dibatalkan."
+        } else {
+            val previous = undoHistory.removeAt(undoHistory.lastIndex)
+            wires.clear(); wires.addAll(previous.wires)
+            resistorPlacements.clear(); resistorPlacements.addAll(previous.resistors)
+            selected = null
+            checked = false
+            passed = false
+            checkedValidation = null
+            statusMessage = "Perubahan rangkaian terakhir dibatalkan."
+        }
+        invalidate()
+    }
+
     private fun handleTap(x: Float, y: Float) {
         val w = screenW
         val contentY = y
@@ -1012,25 +1043,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 x < w * .50f -> if (activeTab == 0) checkCircuit() else runDemo()
                 x < w * .73f -> {
                     if (activeTab == 0) {
-                        when {
-                            placingResistorValue != null -> {
-                                placingResistorValue = null
-                                placingResistorId = null
-                                resistorFirstHole = null
-                                statusMessage = "Pemasangan resistor dibatalkan."
-                            }
-                            wires.isNotEmpty() -> {
-                                wires.removeAt(wires.lastIndex)
-                                checked = false
-                                statusMessage = "Kabel terakhir dibatalkan."
-                            }
-                            resistorPlacements.isNotEmpty() -> {
-                                resistorPlacements.removeAt(resistorPlacements.lastIndex)
-                                checked = false
-                                statusMessage = "Resistor terakhir dilepas."
-                            }
-                            else -> selected = null
-                        }
+                        undoCircuitEdit()
+                        return
                     } else {
                         servoAngle = if (servoAngle == 0) 90 else 0
                         simulationRunning = false
@@ -1042,9 +1056,11 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 }
                 else -> {
                     if (activeTab == 0) {
+                        if (wires.isNotEmpty() || resistorPlacements.isNotEmpty()) saveCircuitUndo()
                         wires.clear(); resistorPlacements.clear(); selected = null
                         placingResistorValue = null; placingResistorId = null; resistorFirstHole = null
-                        checked = false; passed = false; statusMessage = "Kabel dan resistor breadboard direset."
+                        checked = false; passed = false; checkedValidation = null
+                        statusMessage = "Kabel dan resistor breadboard direset."
                     } else {
                         distanceCm = 45; servoAngle = 0; buzzerActive = false; ledActive = false; buttonPressed = false; simulationRunning = false; simulationError = false
                         oledLine1 = "NOVAL SIAP"; oledLine2 = "Jarak: 45 cm"
@@ -1086,7 +1102,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         }
         breadboardButtonRects.entries.firstOrNull { hit(it.value, x, contentY) }?.let { entry ->
             placingResistorId = entry.key.removePrefix("place-").uppercase()
-            placingResistorValue = if (entry.key == "place-r2") "2kΩ" else "1kΩ"
+            placingResistorValue = if (entry.key == "place-r2") "1.5kΩ" else "1kΩ"
             resistorFirstHole = null
             selected = null
             checked = false
@@ -1095,7 +1111,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             return
         }
         wireRects.firstOrNull { hit(it.first, x, contentY) }?.let {
-            wires.removeAt(it.second); selected = null; checked = false; passed = false
+            saveCircuitUndo()
+            wires.removeAt(it.second); selected = null; checked = false; passed = false; checkedValidation = null
             statusMessage = "Kabel dihapus."; invalidate(); return
         }
         val tappedBreadboardHole = breadboardHoleRects.entries.firstOrNull { hit(it.value, x, contentY) }?.key
@@ -1113,6 +1130,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 } else {
                     val id = placingResistorId ?: "R1"
                     val value = placingResistorValue ?: "1kΩ"
+                    saveCircuitUndo()
                     resistorPlacements.removeAll { it.id == id }
                     resistorPlacements.add(ResistorPlacement(id, value, first, tappedBreadboardHole))
                     statusMessage = "$id $value dipasang pada breadboard."
@@ -1123,6 +1141,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             }
             checked = false
             passed = false
+            checkedValidation = null
             invalidate()
             return
         }
@@ -1137,9 +1156,13 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             } else {
                 val a = selected!!
                 val exists = wires.any { (it.from == a && it.to == tapped) || (it.from == tapped && it.to == a) }
-                if (!exists) wires.add(Wire(a, tapped))
+                if (!exists) {
+                    saveCircuitUndo()
+                    wires.add(Wire(a, tapped))
+                }
                 selected = null
                 checked = false
+                checkedValidation = null
                 statusMessage = if (exists) "Kabel tersebut sudah ada." else "Kabel berhasil dipasang."
                 passed = false
             }
@@ -1153,6 +1176,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         placingResistorId = null
         resistorFirstHole = null
         val validation = validateCircuit()
+        checkedValidation = validation
         checked = true
         passed = validation.passed
         statusMessage = when {

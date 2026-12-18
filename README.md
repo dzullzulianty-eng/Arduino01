@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 0.5.0
+## Current development stage: 0.6.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -10,7 +10,7 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
 - Power rails are represented as independent top/bottom positive/negative rails, each split at the midpoint (between columns 7 and 8). A rail segment is not assumed to connect through the break.
-- Place R1 (1 kΩ), R2 (2 kΩ), and optional R3 (1 kΩ LED current limiter) directly across two chosen breadboard holes. The app rejects a resistor whose two legs are on the same electrical strip.
+- Place R1 (1 kΩ), R2 (1.5 kΩ), and optional R3 (1 kΩ LED current limiter) directly across two chosen breadboard holes. The app rejects a resistor whose two legs are on the same electrical strip.
 - Virtual jumper wires connect board pins, module terminals, and individual breadboard holes. The electrical checker resolves wire connections together with breadboard strip topology.
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
@@ -26,12 +26,12 @@ The on-screen breadboard is a deliberately compact 15-column teaching model. It 
 - Top positive, top negative, bottom positive, and bottom negative rails are four distinct rail families. Each family is split into two electrical segments (columns 1–7 and 8–15).
 - A jumper joining any two holes creates an electrical path between their breadboard nodes. The checker uses connectivity groups rather than requiring a wire to touch a specific hole.
 
-The model also treats the ESP32 DevKit's two header GND pins as internally joined on the board; the learner does not need an extra jumper between those two pins. This mirrors the common solderless breadboard construction where five-hole terminal strips share a metal clip and the central trench separates the two sides. Power rails are modeled with an intentional center break for this training board. See [Adafruit's breadboard guide](https://learn.adafruit.com/breadboards-for-beginners/breadboards) and [NYU's breadboard guide](https://itp.nyu.edu/physcomp/labs/breadboard/).
+The artwork follows the common DOIT DevKit V1 reference header order, including GPIO39 above GPIO36 on the left side. The model also treats the ESP32 DevKit's two header GND pins as internally joined on the board; the learner does not need an extra jumper between those two pins. This mirrors the common solderless breadboard construction where five-hole terminal strips share a metal clip and the central trench separates the two sides. Power rails are modeled with an intentional center break for this training board. See [Adafruit's breadboard guide](https://learn.adafruit.com/breadboards-for-beginners/breadboards) and [NYU's breadboard guide](https://itp.nyu.edu/physcomp/labs/breadboard/).
 
 ### How to use the breadboard
 
 1. On the RANGKAIAN tab, connect a component terminal to a breadboard hole by tapping the first terminal and then the chosen hole.
-2. Select **PASANG 1kΩ** or **PASANG 2kΩ** on the breadboard panel.
+2. Select **R1**, **R2**, or **R3** from the breadboard controls; their resistance values are printed beside the board title.
 3. Tap two holes that belong to different electrical strips to insert the resistor. The resistor appears physically on the board. Select both ends in the correct circuit nodes.
 4. Connect the remaining component terminals and board pins using jumper wires.
 5. Press **PERIKSA**. Green indicates the wire is in one required circuit net; red indicates a wire that merges separate required nets. Read the status text for missing networks or short warnings.
@@ -42,12 +42,12 @@ The base nets are:
 - 3.3 V rail: ESP32 3V3, OLED VCC, and active-buzzer VCC.
 - Common ground: both ESP32 GND header pins are internally joined on the board, then OLED, buzzer, HC-SR04, and the external servo supply share that common ground.
 - I²C: GPIO21 to OLED SDA; GPIO22 to OLED SCL.
-- HC-SR04 supply and signals: VIN/5V to VCC, GND to common ground, GPIO5 to TRIG.
+- HC-SR04 supply and signals: VIN/5V to VCC, GND to common ground, GPIO26 to TRIG.
 - Servo supply: regulated external +5 V and common ground; GPIO18 to servo signal.
 - Active buzzer input: GPIO23 to IN.
-- ECHO divider: HC-SR04 ECHO → 1 kΩ R1 → midpoint/GPIO34 → 2 kΩ R2 → common GND.
+- ECHO divider: HC-SR04 ECHO → 1 kΩ R1 → midpoint/GPIO34 → 1.5 kΩ R2 → common GND.
 
-R1 and R2 can be placed on any pair of different breadboard strips, provided the jumpers connect the correct resistor leads into the ECHO, midpoint, and common-ground nets. Resistor polarity does not matter.
+R1 (1 kΩ) and R2 (1.5 kΩ) can be placed on any pair of different breadboard strips, provided the jumpers connect the correct resistor leads into the ECHO, midpoint, and common-ground nets. Resistor polarity does not matter. With a nominal 5 V ECHO signal, this ratio produces approximately 3.0 V at GPIO34 and leaves more margin from the ESP32 input limit than the former 1 kΩ / 2 kΩ ratio.
 
 ### Optional LED and pushbutton
 
@@ -57,8 +57,9 @@ R1 and R2 can be placed on any pair of different breadboard strips, provided the
 - The app's virtual button is a toggle control for testing logic; it is not an electrical momentary-switch simulation.
 
 ### Electrical safety
-- ESP32 GPIOs are **not 5 V tolerant**. Do not connect HC-SR04 ECHO directly to GPIO34. The divider is required: 1 kΩ in series to the midpoint and 2 kΩ from midpoint to GND. For a nominal 5 V ECHO signal, the ideal unloaded midpoint is about 3.33 V.
-- GPIO34, GPIO35, GPIO36, and GPIO39 are input-only on the original ESP32. Do not use them for output control.
+- ESP32 GPIOs are **not 5 V tolerant**. Do not connect HC-SR04 ECHO directly to GPIO34. Use R1 1 kΩ in series and R2 1.5 kΩ from the midpoint to GND; at nominal 5 V this gives about 3.0 V at GPIO34. This provides more margin for supply and resistor variation than the previous 1 kΩ / 2 kΩ ratio. Confirm the sensor's actual ECHO voltage and use a proper level shifter if it exceeds the design assumption.
+- GPIO34, GPIO35, GPIO36, and GPIO39 are input-only on the original ESP32. Do not use them for output control. On the common DOIT 30-pin reference layout, the left header lists GPIO39 (VN) above GPIO36 (VP).
+- GPIO5 is a strapping pin on the original ESP32. NOVAL uses GPIO26 for HC-SR04 TRIG to avoid relying on GPIO5 during boot.
 - Power the SG90 from a suitable regulated external 5 V supply. Join its ground to ESP32 ground. Do not assume the ESP32 DevKit's 5 V rail can provide the servo's peak current.
 - Always use a current-limiting resistor in series with a bare LED. This training circuit uses 1 kΩ from GPIO25 to the LED anode, with the cathode at GND.
 - Use the ESP32 internal pull-up for the button input. Wire the switch between GPIO33 and GND only; pressing the switch intentionally pulls the input LOW.

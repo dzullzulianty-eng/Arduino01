@@ -7,7 +7,8 @@
  *   - Adafruit SSD1306
  *
  * IMPORTANT WIRING:
- *   HC-SR04 ECHO -> 1k/2k divider -> GPIO34 (3.3V max)
+ *   HC-SR04 ECHO -> 1k/1.5k divider -> GPIO34 (~3.0V at nominal 5V ECHO)
+ *   HC-SR04 TRIG -> GPIO26 (avoids GPIO5 strapping-pin use)
  *   SG90 servo -> regulated external 5V supply; share GND with ESP32
  *   3-pin active buzzer module: VCC=3V3, GND=GND, IN=GPIO23
  *   LED: GPIO25 -> 1kΩ series resistor -> anode; cathode -> GND
@@ -20,7 +21,7 @@
 #include <Adafruit_SSD1306.h>
 #include <ESP32Servo.h>
 
-constexpr uint8_t TRIG_PIN = 5;
+constexpr uint8_t TRIG_PIN = 26;
 constexpr uint8_t ECHO_PIN = 34;
 constexpr uint8_t SERVO_PIN = 18;
 constexpr uint8_t BUZZER_PIN = 23;

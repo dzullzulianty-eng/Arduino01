@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Cross-check NOVAL's Android model, Wokwi diagram, firmware and documentation.
+
+This is a project consistency test, not a general-purpose circuit solver.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def fail(message: str) -> None:
+    print(f"FAIL: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        fail(message)
+
+
+def read(relative: str) -> str:
+    path = ROOT / relative
+    require(path.is_file(), f"missing file: {relative}")
+    return path.read_text(encoding="utf-8")
+
+
+def expect_constant(sketch: str, name: str, expected: int, filename: str) -> None:
+    pattern = rf"\b{re.escape(name)}\s*=\s*(\d+)\s*;"
+    match = re.search(pattern, sketch)
+    require(match is not None, f"{filename}: missing constant {name}")
+    require(int(match.group(1)) == expected,
+            f"{filename}: {name} should be {expected}, got {match.group(1)}")
+
+
+def audit_wokwi() -> None:
+    try:
+        diagram = json.loads(read("wokwi/diagram.json"))
+    except json.JSONDecodeError as error:
+        fail(f"wokwi/diagram.json is invalid JSON: {error}")
+
+    parts = diagram.get("parts", [])
+    ids = [part.get("id") for part in parts]
+    require(len(ids) == len(set(ids)), "diagram.json: duplicate part IDs")
+    by_id = {part["id"]: part for part in parts}
+    required_types = {
+        "esp": "wokwi-esp32-devkit-v1",
+        "sonar": "wokwi-hc-sr04",
+        "oled": "board-ssd1306",
+        "servo": "wokwi-servo",
+        "buzzer": "wokwi-buzzer",
+        "r_top": "wokwi-resistor",
+        "r_bottom": "wokwi-resistor",
+        "led_status": "wokwi-led",
+        "r_led": "wokwi-resistor",
+        "btn_status": "wokwi-pushbutton",
+    }
+    for part_id, part_type in required_types.items():
+        require(part_id in by_id, f"diagram.json: missing component {part_id}")
+        require(by_id[part_id].get("type") == part_type,
+                f"diagram.json: {part_id} must be {part_type}")
+
+    fixed_esp_pins = {"TX0", "RX0", "3V3", "VIN", "GND.1", "GND.2"}
+    pins = {
+        "wokwi-hc-sr04": {"VCC", "GND", "TRIG", "ECHO"},
+        "board-ssd1306": {"VCC", "GND", "SDA", "SCL"},
+        "wokwi-servo": {"V+", "GND", "PWM"},
+        "wokwi-buzzer": {"1", "2"},
+        "wokwi-resistor": {"1", "2"},
+        "wokwi-led": {"A", "C"},
+        "wokwi-pushbutton": {"1.l", "1.r", "2.l", "2.r"},
+    }
+    links: set[frozenset[str]] = set()
+    for connection in diagram.get("connections", []):
+        require(isinstance(connection, list) and len(connection) == 4,
+                "diagram.json: connection record must have four fields")
+        a, b = connection[0], connection[1]
+        require(isinstance(a, str) and isinstance(b, str),
+                "diagram.json: endpoint must be a string")
+        links.add(frozenset((a, b)))
+        for endpoint in (a, b):
+            if endpoint.startswith("$serialMonitor:"):
+                require(endpoint in {"$serialMonitor:RX", "$serialMonitor:TX"},
+                        f"diagram.json: invalid serial endpoint {endpoint}")
+                continue
+            require(":" in endpoint, f"diagram.json: malformed endpoint {endpoint}")
+            component, pin = endpoint.split(":", 1)
+            require(component in by_id,
+                    f"diagram.json: endpoint references missing component {component}")
+            part_type = by_id[component]["type"]
+            if component == "esp":
+                valid = pin in fixed_esp_pins or re.fullmatch(r"D\d+", pin) is not None
+            else:
+                valid = pin in pins.get(part_type, set())
+            require(valid, f"diagram.json: unsupported pin {endpoint}")
+
+    def connected(a: str, b: str) -> bool:
+        return frozenset((a, b)) in links
+
+    expected_links = [
+        ("sonar:TRIG", "esp:D26"),
+        ("sonar:ECHO", "r_top:1"),
+        ("r_top:2", "esp:D34"),
+        ("esp:D34", "r_bottom:1"),
+        ("r_bottom:2", "esp:GND.1"),
+        ("esp:D25", "r_led:1"),
+        ("r_led:2", "led_status:A"),
+        ("led_status:C", "esp:GND.1"),
+        ("btn_status:1.l", "esp:D33"),
+        ("btn_status:2.l", "esp:GND.1"),
+        ("servo:PWM", "esp:D18"),
+        ("oled:SDA", "esp:D21"),
+        ("oled:SCL", "esp:D22"),
+        ("buzzer:2", "esp:D23"),
+    ]
+    for a, b in expected_links:
+        require(connected(a, b), f"diagram.json: missing wire {a} <-> {b}")
+
+    expected_values = {"r_top": "1000", "r_bottom": "1500", "r_led": "1000"}
+    for component, expected in expected_values.items():
+        actual = by_id[component].get("attrs", {}).get("value")
+        require(str(actual) == expected,
+                f"diagram.json: {component} must be {expected} ohms, got {actual}")
+
+
+def audit_firmware() -> None:
+    files = {
+        "physical": "examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino",
+        "wokwi": "wokwi/sketch.ino",
+    }
+    expected = {
+        "TRIG_PIN": 26,
+        "ECHO_PIN": 34,
+        "SERVO_PIN": 18,
+        "BUZZER_PIN": 23,
+        "LED_PIN": 25,
+        "BUTTON_PIN": 33,
+        "OLED_SDA": 21,
+        "OLED_SCL": 22,
+    }
+    sketches: dict[str, str] = {}
+    for label, relative in files.items():
+        sketch = read(relative)
+        sketches[label] = sketch
+        for name, value in expected.items():
+            expect_constant(sketch, name, value, relative)
+        require("pinMode(BUTTON_PIN, INPUT_PULLUP)" in sketch,
+                f"{relative}: pushbutton must use INPUT_PULLUP")
+        require("BUTTON_DEBOUNCE_MS" in sketch and "readButtonPressed()" in sketch,
+                f"{relative}: debounced button reader missing")
+        require("1k/1.5k" in sketch,
+                f"{relative}: ECHO divider comment must say 1k/1.5k")
+
+    require("digitalWrite(BUZZER_PIN, obstacleDetected ? HIGH : LOW)" in sketches["physical"],
+            "physical active buzzer must use digitalWrite")
+    require("tone(BUZZER_PIN, 2200)" in sketches["wokwi"]
+            and "noTone(BUZZER_PIN)" in sketches["wokwi"],
+            "Wokwi passive piezo must use tone/noTone")
+
+
+def audit_android_and_docs() -> None:
+    app = read("app/src/main/java/id/noval/robotlab/MainActivity.kt")
+    gradle = read("app/build.gradle.kts")
+    manifest = read("app/src/main/AndroidManifest.xml")
+    readme = read("README.md")
+    wokwi_readme = read("wokwi/README.md")
+
+    require('versionCode = 7' in gradle and 'versionName = "0.6.0"' in gradle,
+            "Android project version should be 0.6.0")
+    require('"EN", "GPIO39", "GPIO36"' in app,
+            "ESP32 DevKit left header order should place GPIO39 before GPIO36")
+    require('"esp-GPIO26", "sonar-trig"' in app,
+            "Android circuit checker must map TRIG to GPIO26")
+    require('"esp-GPIO5", "sonar-trig"' not in app,
+            "old GPIO5 TRIG mapping remains in app")
+    require('it.id == "R2" && it.value == "1.5kΩ"' in app,
+            "Android checker must require R2 = 1.5 kΩ")
+    require('c.drawRect(offset - 0.8f, -3.5f, offset + 0.8f, 3.5f, p)' in app,
+            "resistor color bands must use Canvas-local coordinates")
+    require("CircuitSnapshot" in app and "undoCircuitEdit()" in app,
+            "snapshot-based Undo missing")
+    require("checkedValidation?.checkedNets" in app,
+            "checked wire colors must use every validated network")
+    require('android:label="NOVAL Robot Lab"' in manifest,
+            "Android app label mismatch")
+    require("Current development stage: 0.6.0" in readme,
+            "README version mismatch")
+    for name, content in (("README.md", readme), ("wokwi/README.md", wokwi_readme)):
+        require("GPIO26" in content, f"{name}: GPIO26 trigger mapping missing")
+        require("1.5 kΩ" in content or "1.5k" in content,
+                f"{name}: divider R2 value missing")
+
+
+def main() -> None:
+    audit_wokwi()
+    audit_firmware()
+    audit_android_and_docs()
+    print("NOVAL repository audit: PASS")
+    print("Verified Wokwi component pins/wires and resistor values;")
+    print("firmware GPIO constants and input mode; Android mappings,")
+    print("resistor art, validation nets, Undo, documentation and version.")
+
+
+if __name__ == "__main__":
+    main()

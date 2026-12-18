@@ -13,8 +13,8 @@ This folder contains a Wokwi-ready project that compiles and runs the ESP32 Ardu
 
 ## Virtual circuit
 
-- ESP32 GPIO5 -> HC-SR04 TRIG
-- HC-SR04 ECHO -> 1 kΩ / 2 kΩ divider -> GPIO34
+- ESP32 GPIO26 -> HC-SR04 TRIG (GPIO5 is an ESP32 strapping pin and is avoided here)
+- HC-SR04 ECHO -> 1 kΩ / 1.5 kΩ divider -> GPIO34 (about 3.0 V at nominal 5 V ECHO)
 - ESP32 GPIO21 / GPIO22 -> OLED SDA / SCL
 - ESP32 GPIO18 -> servo PWM
 - ESP32 GPIO23 -> Wokwi piezo buzzer
@@ -26,6 +26,6 @@ This folder contains a Wokwi-ready project that compiles and runs the ESP32 Ardu
 
 Wokwi's two-pin buzzer represents a passive piezo, so this sketch uses tone()/noTone(). The physical prototype sketch in examples/ESP32_NOVAL_ObstacleDemo uses a 3-pin active buzzer module with VCC/GND/IN and digitalWrite().
 
-For a real SG90, use a suitable regulated external 5 V supply and share ground with ESP32. Do not assume a physical ESP32 board's VIN/USB rail can supply servo current. Always keep the HC-SR04 ECHO divider/level shifter: ESP32 GPIO is not 5 V tolerant.
+For a real SG90, use a suitable regulated external 5 V supply and share ground with ESP32. Do not assume a physical ESP32 board's VIN/USB rail can supply servo current. Always keep the HC-SR04 ECHO divider/level shifter: ESP32 GPIO is not 5 V tolerant. The current 1 kΩ / 1.5 kΩ divider produces about 3.0 V from a nominal 5 V ECHO signal. GPIO5 is a strapping pin, so the project uses GPIO26 for TRIG.
 
 This Wokwi project runs Arduino firmware in a virtual MCU. The LED and pushbutton paths are included in the virtual diagram and sketch. The native NOVAL Android app's SIMULASI tab is still a separate Kotlin behavior demo and does not execute this sketch inside the APK.
