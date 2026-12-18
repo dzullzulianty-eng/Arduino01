@@ -112,11 +112,12 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     // Required electrical nets. Breadboard holes on one internal metal strip resolve to one node.
     private val requiredNets = listOf(
         "3V3 / OLED + BUZZER" to listOf("esp-3V3", "oled-vcc", "buzz-vcc"),
-        "GND / OLED + BUZZER" to listOf("esp-GND", "oled-gnd", "buzz-gnd"),
+        "COMMON GND / OLED + BUZZER + SENSOR + SERVO" to listOf(
+            "esp-GND", "esp-GND2", "oled-gnd", "buzz-gnd", "sonar-gnd", "ext5-gnd", "servo-gnd"
+        ),
         "I2C SDA" to listOf("esp-GPIO21", "oled-sda"),
         "I2C SCL" to listOf("esp-GPIO22", "oled-scl"),
         "HC-SR04 +5V" to listOf("esp-VIN5V", "sonar-vcc"),
-        "COMMON GND / SENSOR + SERVO" to listOf("esp-GND2", "sonar-gnd", "ext5-gnd", "servo-gnd"),
         "HC-SR04 TRIG" to listOf("esp-GPIO5", "sonar-trig"),
         "SERVO +5V" to listOf("ext5-vcc", "servo-vcc"),
         "SERVO SIGNAL" to listOf("esp-GPIO18", "servo-sig"),
@@ -437,6 +438,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 holes.drop(1).forEach { join(first, it) }
             }
         }
+        // Multiple GND header pins on the same ESP32 DevKit PCB are internally common.
+        join("esp-GND", "esp-GND2")
         // Jumper wires make the two endpoints electrically continuous.
         wires.forEach { join(it.from, it.to) }
         return allIds.associateWith { root(it) }
@@ -489,7 +492,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val netsForCheck = requiredNets.toMutableList()
         if (dividerOption != null) {
             val option = dividerOption!!
-            val groundIndex = netsForCheck.indexOfFirst { it.first == "COMMON GND / SENSOR + SERVO" }
+            val groundIndex = netsForCheck.indexOfFirst { it.first == "COMMON GND / OLED + BUZZER + SENSOR + SERVO" }
             if (groundIndex >= 0) {
                 val groundNet = netsForCheck[groundIndex]
                 netsForCheck[groundIndex] = groundNet.first to (groundNet.second + option[3])

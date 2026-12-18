@@ -25,7 +25,7 @@ The on-screen breadboard is a deliberately compact 15-column teaching model. It 
 - Top positive, top negative, bottom positive, and bottom negative rails are four distinct rail families. Each family is split into two electrical segments (columns 1–7 and 8–15).
 - A jumper joining any two holes creates an electrical path between their breadboard nodes. The checker uses connectivity groups rather than requiring a wire to touch a specific hole.
 
-This mirrors the common solderless breadboard construction where five-hole terminal strips share a metal clip and the central trench separates the two sides. Power rails are modeled with an intentional center break for this training board. See [Adafruit's breadboard guide](https://learn.adafruit.com/breadboards-for-beginners/breadboards) and [NYU's breadboard guide](https://itp.nyu.edu/physcomp/labs/breadboard/).
+The model also treats the ESP32 DevKit's two header GND pins as internally joined on the board; the learner does not need an extra jumper between those two pins. This mirrors the common solderless breadboard construction where five-hole terminal strips share a metal clip and the central trench separates the two sides. Power rails are modeled with an intentional center break for this training board. See [Adafruit's breadboard guide](https://learn.adafruit.com/breadboards-for-beginners/breadboards) and [NYU's breadboard guide](https://itp.nyu.edu/physcomp/labs/breadboard/).
 
 ### How to use the breadboard
 
@@ -39,7 +39,7 @@ This mirrors the common solderless breadboard construction where five-hole termi
 
 The base nets are:
 - 3.3 V rail: ESP32 3V3, OLED VCC, and active-buzzer VCC.
-- Ground: OLED and buzzer ground.
+- Common ground: both ESP32 GND header pins are internally joined on the board, then OLED, buzzer, HC-SR04, and the external servo supply share that common ground.
 - I²C: GPIO21 to OLED SDA; GPIO22 to OLED SCL.
 - HC-SR04 supply and signals: VIN/5V to VCC, GND to common ground, GPIO5 to TRIG.
 - Servo supply: regulated external +5 V and common ground; GPIO18 to servo signal.
