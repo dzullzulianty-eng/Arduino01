@@ -90,6 +90,35 @@ class NovalTransientElectricalModelTest {
             dtSeconds = 0.01
         )
         assertEquals(2.75, result.capacitors["C1"]!!.voltageVolts!!, 1e-9)
+        assertEquals(0.0, result.capacitors["C1"]!!.leakageCurrentMilliAmps!!, 0.0)
+    }
+
+    @Test
+    fun capacitorDielectricLeakageCausesMeasuredSelfDischarge() {
+        val leakyCapacitor = listOf(
+            TransientCapacitor(
+                "C1", "CAP_PLUS", "GND", 100e-6,
+                leakageResistanceOhms = 1_000_000.0
+            )
+        )
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            voltageSources = listOf(DcVoltageSource("GND", 0.0, "GND")),
+            resistors = emptyList(),
+            capacitors = leakyCapacitor,
+            previousCapacitorVoltages = mapOf("C1" to 3.3),
+            dtSeconds = 1.0
+        )
+        val point = result.capacitors["C1"]!!
+        val expectedVoltage = 3.3 * 100e-6 / (100e-6 + 1.0 / 1_000_000.0)
+        assertEquals("SOLVED", point.status)
+        assertEquals(expectedVoltage, point.voltageVolts!!, 1e-9)
+        assertTrue(point.currentMilliAmps!! < 0.0)
+        assertTrue(point.leakageCurrentMilliAmps!! > 0.0)
+        assertEquals(
+            -point.currentMilliAmps,
+            point.leakageCurrentMilliAmps,
+            1e-9
+        )
     }
 
     @Test
@@ -128,16 +157,20 @@ class NovalTransientElectricalModelTest {
     fun invalidCapacitanceAndInvalidPreviousStateAreRejected() {
         val badValue = TransientCapacitor("BAD", "A", "GND", Double.NaN)
         val badState = TransientCapacitor("OLD", "B", "GND", 100e-6)
+        val badLeakage = TransientCapacitor(
+            "LEAK", "C", "GND", 100e-6, leakageResistanceOhms = 0.0
+        )
         val result = NovalTransientElectricalModel.stepBackwardEuler(
             voltageSources = listOf(DcVoltageSource("GND", 0.0, "GND")),
             resistors = emptyList(),
-            capacitors = listOf(badValue, badState),
+            capacitors = listOf(badValue, badState, badLeakage),
             previousCapacitorVoltages = mapOf("OLD" to Double.NaN),
             dtSeconds = 0.01
         )
         assertEquals("INVALID", result.capacitors["BAD"]!!.status)
         assertEquals("INVALID", result.capacitors["OLD"]!!.status)
-        assertEquals(2, result.invalidCapacitors.size)
+        assertEquals("INVALID", result.capacitors["LEAK"]!!.status)
+        assertEquals(3, result.invalidCapacitors.size)
     }
 
     @Test
