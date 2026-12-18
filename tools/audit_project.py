@@ -233,7 +233,7 @@ def audit_android_and_docs() -> None:
         require(label in scene3d, f"3D component model missing: {label}")
     require("Current development stage: 0.9.0" in readme,
             "README version mismatch")
-    require("Kabel jumper 3D" in readme and "RANGKAIAN 3D" in readme,
+    require("Kabel jumper 3D" in readme and "Pemeriksaan 3D menguji" in readme,
             "README must document 3D cable and circuit checks")
     require("Meja kerja 3D" in readme and "collision" in readme.lower(),
             "README must document 3D placement and collision behavior")
