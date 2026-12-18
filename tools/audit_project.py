@@ -187,7 +187,7 @@ def audit_android_and_docs() -> None:
     chip_c = read("wokwi/noval-npn.chip.c")
 
     require('versionCode = 21' in gradle and 'versionName = "1.5.0"' in gradle,
-            "Android project version should be 1.2.2")
+            "Android project version should be 1.5.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -322,7 +322,7 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.4.0" in readme,
+    require("Current development stage: 1.5.0" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")
