@@ -70,7 +70,11 @@ internal object NovalTransientElectricalModel {
     ): Double? {
         if (mode != "OUTPUT") return null
         if (pwmDuty != null) {
-            return 3.3 * NovalPwmModel.dutyFraction(pwmDuty).toDouble()
+            // Keep the electrical average in Double precision; the UI duty
+            // helper intentionally returns Float for graphics interpolation.
+            val duty = pwmDuty.coerceIn(0, NovalPwmModel.MAX_DUTY).toDouble() /
+                NovalPwmModel.MAX_DUTY.toDouble()
+            return 3.3 * duty
         }
         return if (logicLevel == 0) 0.0 else 3.3
     }
