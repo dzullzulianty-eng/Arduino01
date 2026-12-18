@@ -122,6 +122,31 @@ class NovalTransientElectricalModelTest {
     }
 
     @Test
+    fun capacitorSelfDischargeDecreasesMonotonicallyOverTime() {
+        val leaky = listOf(
+            TransientCapacitor(
+                "C1", "CAP_PLUS", "GND", 100e-6,
+                leakageResistanceOhms = 1_000_000.0
+            )
+        )
+        var voltage = 3.3
+        repeat(20) {
+            val result = NovalTransientElectricalModel.stepBackwardEuler(
+                voltageSources = listOf(DcVoltageSource("GND", 0.0, "GND")),
+                resistors = emptyList(),
+                capacitors = leaky,
+                previousCapacitorVoltages = mapOf("C1" to voltage),
+                dtSeconds = 1.0
+            )
+            val next = result.capacitors["C1"]!!.voltageVolts!!
+            assertTrue("Self-discharge must not increase voltage", next < voltage)
+            assertTrue("Self-discharge must not reverse capacitor polarity", next >= 0.0)
+            voltage = next
+        }
+        assertTrue(voltage < 2.8)
+    }
+
+    @Test
     fun twoCapacitorsShareTheSameNodalNetwork() {
         val caps = listOf(
             TransientCapacitor("C1", "A", "GND", 100e-6),
