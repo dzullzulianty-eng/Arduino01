@@ -322,7 +322,8 @@ def audit_android_and_docs() -> None:
                 "Serial.println", "servoWrite", "delayMicroseconds", "ForStmt", "IfStmt",
                 "requireOutputGpio", "device_sensor_connected", "pulseWidth >= 10L",
                 "override fun micros()", "analog_input_$pin", "INPUT_PULLDOWN",
-                "simulationClock.advanceMicros(timeout)", '"millis" -> (io.micros() / 1_000L).toDouble()',
+                "simulationClock.advanceMicros(timeout)", '"millis" -> ((io.micros() / 1_000L) and 0xFFFF_FFFFL).toDouble()',
+                "ESP32 Arduino uses 32-bit unsigned long", "SystemClock.elapsedRealtimeNanos()",
                 "simulationClock.micros()"):
         require(api in sketch_engine, f"Sketch runtime API/grammar missing: {api}")
     electrical_model = read("app/src/main/java/id/noval/robotlab/NovalElectricalModel.kt")
