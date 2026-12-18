@@ -2,6 +2,7 @@ package id.noval.robotlab
 
 import android.content.SharedPreferences
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Read-only live view of the virtual ESP32 GPIO state and the 3D circuit
@@ -55,6 +56,12 @@ internal object NovalLiveMonitor {
         val adc = preferences.getInt("analog_input_32", 0).coerceIn(0, 4095)
         val servoAngle = servo.optInt("18", state.optInt("servo", 0)).coerceIn(0, 180)
         val buzzerHz = tones.optInt("23", 0)
+        val powerFault = preferences.getBoolean("device_power_fault", false)
+        val powerFaultMessage = preferences.getString("device_power_fault_message", "") ?: ""
+        val dividerVoltage = preferences.getFloat("device_echo_divider_voltage_v", 0f).toDouble()
+        val dividerCurrent = preferences.getFloat("device_echo_divider_current_ma", 0f).toDouble()
+        val r1Power = preferences.getFloat("device_echo_r1_power_mw", 0f).toDouble()
+        val r2Power = preferences.getFloat("device_echo_r2_power_mw", 0f).toDouble()
 
         val line1 = (if (running) "RUN" else "STOP") +
             " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
@@ -70,6 +77,13 @@ internal object NovalLiveMonitor {
                 "LED " + if (preferences.getBoolean("device_led_direct_connected", false) ||
                     preferences.getBoolean("device_led_npn_connected", false)) "OK" else "OPEN"
             ).joinToString(" • ")
-        return "$line1\n$line2\n$line3"
+        val diagnostics = when {
+            powerFault -> "POWER FAULT: " + powerFaultMessage.take(84)
+            sensorConnected -> "DIVIDER CALC: V34 ${"%.2f".format(Locale.US, dividerVoltage)}V • " +
+                "I ${"%.2f".format(Locale.US, dividerCurrent)}mA • " +
+                "P1/P2 ${"%.1f".format(Locale.US, r1Power)}/${"%.1f".format(Locale.US, r2Power)}mW"
+            else -> "DIVIDER: sensor atau jaringan R1/R2 belum terhubung"
+        }
+        return "$line1$n$line2$n$line3$n$diagnostics"
     }
 }
