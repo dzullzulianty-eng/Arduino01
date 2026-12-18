@@ -2,13 +2,13 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.9.0
+## Current development stage: 2.0.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
 - Native OpenGL ES 2.0 3D workbench with orbit/zoom camera, component models, breadboard-hole snapping, rotation, and footprint collision rejection.
 - Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
-- Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime on a dedicated worker thread, monotonic `millis()`/`micros()` clock, Serial Monitor, GPIO/PWM state, temperature-aware HC-SR04 echo timing (2–400 cm), ADC input, circuit-aware 3D component responses, `.ino` export, and USB-OTG ESP32 firmware flashing.
+- Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime on a dedicated worker thread, monotonic `millis()`/`micros()` clock, Serial Monitor, GPIO/PWM state, temperature-aware HC-SR04 echo timing (2–400 cm), ADC input, piecewise-linear LED/NPN current and power models, circuit-aware 3D component responses, `.ino` export, and USB-OTG ESP32 firmware flashing.
 - 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, and four-pin tactile pushbutton.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
@@ -18,6 +18,17 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v2.0.0 — Model semikonduktor LED dan transistor NPN
+
+- LED tidak lagi menggunakan duty PWM sebagai brightness langsung. Jalur LED langsung GPIO25 → R3 1 kΩ → LED → GND menghitung arus puncak, arus rata-rata, tegangan maju, daya LED, daya R3, dan peringatan arus berlebih.
+- Jalur driver NPN memakai topologi yang benar: suplai eksternal +5 V → R3 → LED → kolektor NPN → emitor/GND, dengan basis GPIO27 melalui R4 1 kΩ. Jalur hanya aktif bila GND suplai eksternal benar-benar tersambung ke GND ESP32.
+- Model LED memakai pendekatan piecewise-linear (tegangan maju dan resistansi dinamis). Model NPN menggunakan tegangan basis-emitor, beta arus, dan tegangan saturasi untuk membedakan OFF, ACTIVE, dan SATURATED.
+- PWM mempertahankan arus puncak pulsa dan menurunkan arus rata-rata serta daya sesuai duty cycle. Visual LED 3D mengikuti arus rata-rata yang dihitung, bukan sekadar level GPIO.
+- Live Monitor menampilkan arus/tegangan/ daya LED, arus basis dan kolektor, VCE transistor, status operasi, dan peringatan overcurrent.
+- Ditambahkan unit test untuk karakteristik LED, duty PWM, tegangan maju, rating arus, bias basis, daerah aktif dan saturasi NPN, serta input listrik tidak valid.
+
+**Batas model semikonduktor v2.0.0:** LED dan NPN merupakan model piecewise-linear edukatif, bukan kurva Shockley penuh atau transistor SPICE. Variasi warna LED, suhu junction, beta terhadap arus/suhu, storage charge, switching delay, SOA, thermal runaway, toleransi komponen, dan respons frekuensi belum dimodelkan. Perkiraan brightness dinormalisasi terhadap arus nominal model, bukan lumen/candela terukur. Jangan gunakan sebagai dasar keselamatan atau desain perangkat keras tanpa verifikasi komponen nyata.
 
 ## v1.9.0 — Runtime terpisah dan sensor HC-SR04 berbasis waktu
 

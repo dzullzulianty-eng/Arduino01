@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 25' in gradle and 'versionName = "1.9.0"' in gradle,
-            "Android project version should be 1.9.0")
+    require('versionCode = 26' in gradle and 'versionName = "2.0.0"' in gradle,
+            "Android project version should be 2.0.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -271,6 +271,9 @@ def audit_android_and_docs() -> None:
     require("runDemo()" in scene3d and "updateOutputs()" in scene3d and "servoAngle" in scene3d,
             "Interactive 3D component simulation behavior is missing")
     sketch_engine = read("app/src/main/java/id/noval/robotlab/ArduinoSketchEngine.kt")
+    semiconductor_model = read("app/src/main/java/id/noval/robotlab/NovalSemiconductorModel.kt")
+    semiconductor_tests = read("app/src/test/java/id/noval/robotlab/NovalSemiconductorModelTest.kt")
+    live_monitor = read("app/src/main/java/id/noval/robotlab/NovalLiveMonitor.kt")
     pwm_model = read("app/src/main/java/id/noval/robotlab/NovalPwmModel.kt")
     pwm_tests = read("app/src/test/java/id/noval/robotlab/NovalPwmModelTest.kt")
     simulation_clock = read("app/src/main/java/id/noval/robotlab/NovalSimulationClock.kt")
@@ -422,9 +425,40 @@ def audit_android_and_docs() -> None:
             and "device_led_direct_connected" in scene3d,
             "Sketch outputs must be gated by the actual 3D circuit connection model")
     require("gpio25High" in scene3d and "gpio27High" in scene3d
-            and "NovalPwmModel.dutyFraction" in scene3d and "ledBrightness" in scene3d
-            and "NovalPwmModel.mixRgb" in scene3d,
-            "3D LED renderer must map live PWM duty to average LED brightness")
+            and "NovalSemiconductorModel.solveDirectLed" in scene3d
+            and "NovalSemiconductorModel.solveNpnLed" in scene3d
+            and "ledBrightness" in scene3d and "NovalPwmModel.mixRgb" in scene3d,
+            "3D LED renderer must use calculated LED/NPN current rather than PWM duty alone")
+    require('same("ext5-gnd", "esp-GND")' in scene3d
+            and "resistorBridge(\"esp-GPIO27\", \"npn-base\", \"r4-a\", \"r4-b\")" in scene3d,
+            "NPN LED branch must require a common external/ESP32 ground and the real base resistor")
+    for marker in ("DEFAULT_RED_LED_FORWARD_VOLTS", "DEFAULT_LED_DYNAMIC_RESISTANCE_OHMS",
+                   "DEFAULT_LED_MAX_CONTINUOUS_CURRENT_MA", "fun solveDirectLed",
+                   "fun solveNpnLed", "collectorEmitterSaturationVolts",
+                   "baseEmitterVoltageVolts", "brightnessFraction", "resistorPowerMilliwatts"):
+        require(marker in semiconductor_model, f"Semiconductor component model missing: {marker}")
+    for marker in ("directRedLedCalculatesPeakAverageVoltageAndResistorPower",
+                   "pwmChangesAverageCurrentAndPowerButNotOnPulsePeakCurrent",
+                   "ledDoesNotConductBelowItsForwardKnee",
+                   "ledFlagsPeakCurrentAboveNominalContinuousRating",
+                   "invalidLedElectricalInputsAreRejected",
+                   "npnWithAdequateBaseDriveEntersSaturation",
+                   "npnRemainsOffBelowBaseEmitterKnee",
+                   "npnEntersActiveRegionWhenBaseCurrentLimitsCollectorCurrent",
+                   "npnPwmReducesAverageLoadCurrentWhilePreservingPulsePeak",
+                   "npnRejectsInvalidResistorsAndGain",
+                   "npnWithNoLoadVoltageRemainsOff",
+                   "semiconductorModelsRejectExtremeInputsBeforeOverflow"):
+        require(marker in semiconductor_tests, f"Semiconductor JVM test missing: {marker}")
+    for field in ("device_led_direct_peak_current_ma", "device_led_direct_average_current_ma",
+                  "device_led_direct_forward_voltage_v", "device_led_direct_resistor_power_mw",
+                  "device_led_npn_base_average_current_ma", "device_led_npn_collector_average_current_ma",
+                  "device_led_npn_vce_v", "device_led_npn_base_resistor_power_mw"):
+        require(field in scene3d, f"Electrical LED/NPN telemetry missing: {field}")
+    for marker in ("LED GPIO25:", "NPN:", "Iavg", "Ic(avg)", "Vce"):
+        require(marker in live_monitor, f"Live monitor missing nonlinear semiconductor telemetry: {marker}")
+    require("maxLines = 9" in sketch_ui and "dp(136)" in sketch_ui,
+            "Sketch IDE live monitor must fit all nine electrical diagnostics rows")
     require("MAX_DISTANCE_CM" in scene3d and "temperatureSlider" in scene3d
             and 'putFloat("air_temp_c"' in scene3d,
             "3D workbench must expose the 2–400 cm HC-SR04 distance and ambient temperature controls")
@@ -436,10 +470,10 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.9.0" in readme
-            and "Runtime terpisah dan sensor HC-SR04 berbasis waktu" in readme
-            and "Batas real-time v1.9.0" in readme,
-            "README v1.9.0 runtime/sensor documentation/version mismatch")
+    require("Current development stage: 2.0.0" in readme
+            and "Model semikonduktor LED dan transistor NPN" in readme
+            and "Batas model semikonduktor v2.0.0" in readme,
+            "README v2.0.0 LED/NPN electrical-model documentation/version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")
     require("FLASH ESP32" in readme and "USB OTG" in readme and "Build ESP32 firmware" in readme,

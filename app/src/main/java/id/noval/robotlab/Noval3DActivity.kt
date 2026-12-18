@@ -1128,6 +1128,7 @@ private class Noval3DRenderer(
 
         val ledNpnConnected = placed(PartKind.LED) && placed(PartKind.R3) &&
             placed(PartKind.R4) && placed(PartKind.NPN) && placed(PartKind.POWER) &&
+            same("ext5-gnd", "esp-GND") &&
             resistorBridge("ext5-vcc", "led-anode", "r3-a", "r3-b") &&
             same("led-cathode", "npn-collector") &&
             same("npn-emitter", "esp-GND") &&
@@ -1361,6 +1362,7 @@ private class Noval3DRenderer(
         val gpio = json.optJSONObject("gpio") ?: JSONObject()
         val pwm = json.optJSONObject("pwm") ?: JSONObject()
         val tone = json.optJSONObject("toneHz") ?: JSONObject()
+        val pinModes = json.optJSONObject("pinModes") ?: JSONObject()
         val pwm25Duty = if (pwm.has("25")) pwm.optInt("25", 0) else null
         val pwm27Duty = if (pwm.has("27")) pwm.optInt("27", 0) else null
         val gpio25High = gpio.optInt("25", 0) != 0
@@ -1372,20 +1374,60 @@ private class Noval3DRenderer(
         val powerFault = preferences.getBoolean("device_power_fault", false)
         val directLedConnected = preferences.getBoolean("device_led_direct_connected", false)
         val npnLedConnected = preferences.getBoolean("device_led_npn_connected", false)
-        val directBrightness = when {
-            !directLedConnected -> 0f
-            pwm25Duty != null -> NovalPwmModel.dutyFraction(pwm25Duty)
-            gpio25High -> 1f
-            else -> 0f
+        val directDuty = when {
+            pwm25Duty != null -> NovalPwmModel.dutyFraction(pwm25Duty).toDouble()
+            gpio25High && pinModes.optString("25") == "OUTPUT" -> 1.0
+            else -> 0.0
         }
-        val npnBrightness = when {
-            !npnLedConnected -> 0f
-            pwm27Duty != null -> NovalPwmModel.dutyFraction(pwm27Duty)
-            gpio27High -> 1f
-            else -> 0f
+        val npnDuty = when {
+            pwm27Duty != null -> NovalPwmModel.dutyFraction(pwm27Duty).toDouble()
+            gpio27High && pinModes.optString("27") == "OUTPUT" -> 1.0
+            else -> 0.0
         }
-        ledBrightness = if (powerFault) 0f else maxOf(directBrightness, npnBrightness)
+        val directLed = if (directLedConnected && !powerFault) {
+            NovalSemiconductorModel.solveDirectLed(
+                sourceVoltageVolts = 3.3,
+                dutyFraction = directDuty,
+                seriesResistanceOhms = 1_000.0
+            )
+        } else NovalSemiconductorModel.LedOperatingPoint(
+            if (powerFault) "POWER_FAULT" else "OPEN"
+        )
+        val npnLed = if (npnLedConnected && !powerFault) {
+            NovalSemiconductorModel.solveNpnLed(
+                supplyVoltageVolts = 5.0,
+                gpioDriveVoltageVolts = if (npnDuty > 0.0) 3.3 else 0.0,
+                dutyFraction = npnDuty,
+                ledSeriesResistanceOhms = 1_000.0,
+                baseResistanceOhms = 1_000.0
+            )
+        } else NovalSemiconductorModel.NpnOperatingPoint(
+            status = if (powerFault) "POWER_FAULT" else "OPEN"
+        )
+        val directBrightness = directLed.brightnessFraction.toFloat()
+        val npnBrightness = npnLed.led.brightnessFraction.toFloat()
+        ledBrightness = maxOf(directBrightness, npnBrightness).coerceIn(0f, 1f)
         ledActive = ledBrightness > 0f
+        // Save electrical operating points for the live monitor. These values
+        // are recalculated only when the sketch or circuit revision changes.
+        preferences.edit()
+            .putString("device_led_direct_model_status", directLed.status)
+            .putFloat("device_led_direct_peak_current_ma", directLed.peakCurrentMilliAmps.toFloat())
+            .putFloat("device_led_direct_average_current_ma", directLed.averageCurrentMilliAmps.toFloat())
+            .putFloat("device_led_direct_forward_voltage_v", directLed.forwardVoltageVolts.toFloat())
+            .putFloat("device_led_direct_resistor_power_mw", directLed.resistorPowerMilliwatts.toFloat())
+            .putBoolean("device_led_direct_overcurrent", directLed.overCurrent)
+            .putString("device_led_npn_model_status", npnLed.status)
+            .putFloat("device_led_npn_base_peak_current_ma", npnLed.baseCurrentPeakMilliAmps.toFloat())
+            .putFloat("device_led_npn_base_average_current_ma", npnLed.baseCurrentAverageMilliAmps.toFloat())
+            .putFloat("device_led_npn_collector_peak_current_ma", npnLed.collectorCurrentPeakMilliAmps.toFloat())
+            .putFloat("device_led_npn_collector_average_current_ma", npnLed.collectorCurrentAverageMilliAmps.toFloat())
+            .putFloat("device_led_npn_vce_v", npnLed.collectorEmitterVoltageVolts.toFloat())
+            .putFloat("device_led_npn_base_resistor_power_mw", npnLed.baseResistorPowerMilliwatts.toFloat())
+            .putFloat("device_led_npn_forward_voltage_v", npnLed.led.forwardVoltageVolts.toFloat())
+            .putFloat("device_led_npn_resistor_power_mw", npnLed.led.resistorPowerMilliwatts.toFloat())
+            .putBoolean("device_led_npn_overcurrent", npnLed.led.overCurrent)
+            .apply()
         buzzerActive = !powerFault && gpio23High && preferences.getBoolean("device_buzzer_connected", false)
         servoAngle = if (!powerFault && preferences.getBoolean("device_servo_connected", false)) {
             json.optInt("servo", 0).coerceIn(0, 180)
