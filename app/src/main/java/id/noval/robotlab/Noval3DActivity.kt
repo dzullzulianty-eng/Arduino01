@@ -1651,6 +1651,7 @@ private class Noval3DRenderer(
         transientCapacitorStatus = when {
             preferences.getBoolean("device_power_fault", false) || result.sourceConflicts.isNotEmpty() ->
                 "POWER_FAULT"
+            result.invalidTimeStep -> "INVALID_DT"
             result.invalidCapacitors.isNotEmpty() || result.invalidResistors.isNotEmpty() ->
                 "INVALID"
             point == null -> "INVALID"
