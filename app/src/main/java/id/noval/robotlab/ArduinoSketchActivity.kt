@@ -41,13 +41,13 @@ class ArduinoSketchActivity : Activity() {
             if (::status.isInitialized) {
                 val runtimeStatus = prefs.getString("sketch_runtime_status", "") ?: ""
                 status.text = when {
+                    runtimeStatus.startsWith("ERROR") -> runtimeStatus
+                    runtimeStatus.startsWith("STARTING") -> runtimeStatus
                     SketchRuntimeSession.isRunning() ->
                         "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
-                    runtimeStatus.startsWith("ERROR") -> runtimeStatus
                     runtimeStatus.startsWith("STOPPED") &&
                         (status.text.toString().startsWith("RUNNING") ||
                             status.text.toString().startsWith("SKETCH DIJADWALKAN")) -> runtimeStatus
-                    runtimeStatus.startsWith("STARTING") -> runtimeStatus
                     else -> status.text
                 }
             }
