@@ -208,9 +208,9 @@ class ArduinoSketchActivity : Activity() {
             gravity = Gravity.TOP or Gravity.START
             setPadding(dp(10), dp(4), dp(10), dp(4))
             setBackgroundColor(Color.rgb(6, 13, 23))
-            maxLines = 5
+            maxLines = 6
         }
-        root.addView(liveMonitor, LinearLayout.LayoutParams(-1, dp(74)))
+        root.addView(liveMonitor, LinearLayout.LayoutParams(-1, dp(90)))
 
         val consoleHeader = TextView(this).apply {
             text = "SERIAL MONITOR / OUTPUT"
