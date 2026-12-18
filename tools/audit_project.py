@@ -284,8 +284,8 @@ def audit_android_and_docs() -> None:
     require("WOKWI MCU" in sketch_ui and "ClipboardManager" in sketch_ui
             and "wokwi.com/projects/new/esp32" in sketch_ui,
             "Sketch IDE must provide a copy-and-open path to the full ESP32 MCU simulator")
-    require("extractBitmaps" in sketch_engine and '"drawBitmap" ->' in sketch_engine
-            and "lcdDrawBitmap" in sketch_engine,
+    require("extractBitmaps" in sketch_engine and '"drawBitmap", "drawXBitmap" ->' in sketch_engine
+            and "lcdDrawBitmap" in sketch_engine and "lcdDrawXBitmap" in sketch_engine,
             "Native OLED bitmap extraction/drawing is missing")
     for api in ("lcdDrawRoundRect", "lcdDrawTriangle", "lcdDrawXBitmap",
                 "lcdInvertDisplay", "lcdFillScreen", "LCD_ANIMATION_MAIN",
