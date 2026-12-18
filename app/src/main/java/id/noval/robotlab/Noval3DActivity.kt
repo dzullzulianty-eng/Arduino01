@@ -764,6 +764,8 @@ private class Noval3DRenderer(
     private fun buildUnionFind(includeButtonPress: Boolean = true): CircuitUnionFind {
         val uf = CircuitUnionFind()
         wires.forEach { uf.union(nodeForEndpoint(it.from), nodeForEndpoint(it.to)) }
+        // Both GND pins on the same ESP32 development board share the PCB ground plane.
+        uf.union(nodeForEndpoint("esp-GND"), nodeForEndpoint("esp-GND2"))
         if (parts.any { it.kind == PartKind.BUTTON && it.placed }) {
             uf.union(nodeForEndpoint("btn-a1"), nodeForEndpoint("btn-a2"))
             uf.union(nodeForEndpoint("btn-b1"), nodeForEndpoint("btn-b2"))
@@ -1091,12 +1093,16 @@ private class Noval3DRenderer(
             DcVoltageSource(node("esp-GND"), 0.0, "ESP32 GND"),
             DcVoltageSource(node("esp-GND2"), 0.0, "ESP32 GND2")
         )
-        if (placed(PartKind.POWER)) {
+        // External 5 V only becomes a valid shared-reference source when its GND is
+        // physically joined to the ESP32 ground network.
+        val externalSupplyGrounded = placed(PartKind.POWER) && same("ext5-gnd", "esp-GND")
+        if (externalSupplyGrounded) {
             fixedVoltages += DcVoltageSource(node("ext5-vcc"), 5.0, "Suplai eksternal +5V")
-            fixedVoltages += DcVoltageSource(node("ext5-gnd"), 0.0, "Suplai eksternal GND")
         }
-        // The HC-SR04 ECHO pin is evaluated at its nominal 5 V HIGH level.
-        if (sensorConnected) {
+        // The sensor ECHO output is modelled at nominal 5 V HIGH when its supply is wired.
+        val echoSourceActive = placed(PartKind.HC_SR04) &&
+            same("esp-VIN5V", "sonar-vcc") && same("esp-GND", "sonar-gnd")
+        if (echoSourceActive) {
             fixedVoltages += DcVoltageSource(node("sonar-echo"), 5.0, "HC-SR04 ECHO HIGH")
         }
 
@@ -1113,9 +1119,13 @@ private class Noval3DRenderer(
             ).distinct()
         val powerFaultMessage = powerFaults.firstOrNull().orEmpty()
         val echoNodeVoltage = dc.nodeVoltages[node("esp-GPIO34")]
+        val echoInputFault = echoSourceActive && echoNodeVoltage != null && echoNodeVoltage > 3.3 + 1e-6
+        val echoInputFaultMessage = if (echoInputFault) {
+            "GPIO34 menerima ECHO HIGH ${"%.2f".format(java.util.Locale.US, echoNodeVoltage)} V; periksa pembagi tegangan."
+        } else ""
         val r1Branch = dc.branches["R1"]
         val r2Branch = dc.branches["R2"]
-        val dividerSolved = sensorConnected && powerFaults.isEmpty() &&
+        val dividerSolved = sensorConnected && powerFaults.isEmpty() && !echoInputFault &&
             echoNodeVoltage != null && r1Branch?.status == "SOLVED" && r2Branch?.status == "SOLVED"
         val circuitRevision = preferences.getLong("circuit_revision", 0L) + 1L
         val dcNodeCount = dc.nodeVoltages.size + dc.floatingNodes.size
@@ -1138,6 +1148,9 @@ private class Noval3DRenderer(
             .putBoolean("device_power_fault", powerFaults.isNotEmpty())
             .putString("device_power_fault_message", powerFaultMessage)
             .putFloat("device_echo_divider_voltage_v", if (dividerSolved) echoNodeVoltage!!.toFloat() else 0f)
+            .putFloat("device_echo_input_voltage_v", (echoNodeVoltage ?: 0.0).toFloat())
+            .putBoolean("device_echo_input_fault", echoInputFault)
+            .putString("device_echo_input_fault_message", echoInputFaultMessage)
             .putFloat("device_echo_divider_current_ma", if (dividerSolved) kotlin.math.abs(r1Branch!!.currentMilliAmps ?: 0.0).toFloat() else 0f)
             .putFloat("device_echo_r1_power_mw", if (dividerSolved) (r1Branch!!.powerMilliwatts ?: 0.0).toFloat() else 0f)
             .putFloat("device_echo_r2_power_mw", if (dividerSolved) (r2Branch!!.powerMilliwatts ?: 0.0).toFloat() else 0f)
@@ -1146,7 +1159,7 @@ private class Noval3DRenderer(
             .putInt("device_dc_network_floating_count", dc.floatingNodes.size)
             .putString("device_dc_network_branch_summary", dcBranchSummary)
             .putString("device_dc_network_fault", (dc.sourceConflicts + dc.invalidResistors).joinToString(" • "))
-            .putString("device_echo_divider_status", if (dividerSolved) "SOLVED" else if (sensorConnected) "NOT_SOLVED" else "OPEN")
+            .putString("device_echo_divider_status", if (dividerSolved) "SOLVED" else if (echoInputFault) "INPUT_OVER_3V3" else if (sensorConnected) "NOT_SOLVED" else "OPEN")
             .putLong("circuit_revision", circuitRevision)
             .apply()
     }
