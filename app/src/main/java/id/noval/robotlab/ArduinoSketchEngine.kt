@@ -550,27 +550,27 @@ private class SketchVirtualMachine(
 ) {
     private val globals = mutableMapOf<String, Any?>()
     private val scopes = ArrayDeque<MutableMap<String, Any?>>()
-    private var loopDelayMs = 0L
+    private val loopTiming = NovalLoopTiming()
     private var instructions = 0
     private var callDepth = 0
     private val servoBindings = mutableMapOf<String, Int>()
     private val maxInstructions = 30_000
 
     fun setup(): Long {
-        loopDelayMs = 0L
+        loopTiming.reset()
         instructions = 0
         program.defines.forEach { (k, v) -> globals[k] = v }
         program.bitmaps.forEach { (k, v) -> globals[k] = SketchBitmap(v) }
         program.globals.forEach { globals[it.name] = it.initial?.let { expr -> eval(expr) } ?: 0.0 }
         callFunction("setup", emptyList())
-        return loopDelayMs.coerceIn(0L, 5_000L)
+        return loopTiming.waitMillis()
     }
 
     fun loopOnce(): Long {
-        loopDelayMs = 0L
+        loopTiming.reset()
         instructions = 0
         callFunction("loop", emptyList())
-        return loopDelayMs.coerceIn(0L, 5_000L)
+        return loopTiming.waitMillis()
     }
 
     private fun step() {
@@ -688,19 +688,19 @@ private class SketchVirtualMachine(
                 val elapsedMicros = (io.micros() - beforeMicros).coerceAtLeast(0L)
                 val elapsedMillis = elapsedMicros / 1_000L +
                     if (elapsedMicros % 1_000L == 0L) 0L else 1L
-                loopDelayMs = (loopDelayMs + elapsedMillis).coerceAtMost(5_000L)
+                loopTiming.addMicros(elapsedMicros)
                 measuredMicros.toDouble()
             }
             "delay" -> {
                 val milliseconds = number(a).toLong().coerceAtLeast(0).coerceAtMost(5_000)
                 io.delayMillis(milliseconds)
-                loopDelayMs = (loopDelayMs + milliseconds).coerceAtMost(5_000)
+                loopTiming.addMillis(milliseconds)
                 0.0
             }
             "delayMicroseconds" -> {
                 val microseconds = number(a).toLong().coerceAtLeast(0).coerceAtMost(1_000_000)
                 io.delayMicroseconds(microseconds)
-                loopDelayMs = (loopDelayMs + (microseconds + 999L) / 1_000L).coerceAtMost(5_000)
+                loopTiming.addMicros(microseconds)
                 0.0
             }
             // ESP32 Arduino uses 32-bit unsigned long for millis()/micros().
