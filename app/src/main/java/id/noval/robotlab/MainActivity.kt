@@ -458,7 +458,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         checked = true
         passed = missing.isEmpty() && extra.isEmpty()
         statusMessage = when {
-            passed -> "13 koneksi sesuai rancangan latihan. Status hijau."
+            passed -> "15 koneksi sesuai rancangan latihan. Status hijau."
             missing.isNotEmpty() && extra.isEmpty() -> "${missing.size} koneksi belum benar. Periksa daftar kabel."
             else -> "${missing.size} koneksi kurang, ${extra.size} kabel tidak sesuai."
         }
