@@ -59,6 +59,23 @@ internal object NovalTransientElectricalModel {
     private const val MAX_UNKNOWN_NODES = 128
 
     /**
+     * Convert a virtual ESP32 OUTPUT pin into its Thevenin-like ideal voltage
+     * source for slow RC exercises. PWM and tone outputs are represented by
+     * their average duty voltage, not by individual switching edges.
+     */
+    fun digitalOutputVoltage(
+        mode: String,
+        logicLevel: Int,
+        pwmDuty: Int? = null
+    ): Double? {
+        if (mode != "OUTPUT") return null
+        if (pwmDuty != null) {
+            return 3.3 * NovalPwmModel.dutyFraction(pwmDuty).toDouble()
+        }
+        return if (logicLevel == 0) 0.0 else 3.3
+    }
+
+    /**
      * Advance the circuit by one time step. Backward Euler is numerically stable
      * for passive RC circuits, but introduces numerical damping; smaller steps
      * improve waveform resolution. dtSeconds must be between 1 µs and 1 s.
