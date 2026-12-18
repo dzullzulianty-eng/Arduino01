@@ -47,5 +47,5 @@ internal object NovalBuzzerModel {
 
     /** Active-buzzer input is asserted by a digital HIGH or a generated tone. */
     fun isInputActive(digitalHigh: Boolean, toneFrequencyHz: Int): Boolean =
-        digitalHigh || toneFrequencyHz > 0
+        digitalHigh || toneFrequencyHz in MIN_SIGNAL_FREQUENCY_HZ..MAX_SIGNAL_FREQUENCY_HZ
 }
