@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 20' in gradle and 'versionName = "1.4.0"' in gradle,
-            "Android project version should be 1.2.2")
+    require('versionCode = 21' in gradle and 'versionName = "1.5.0"' in gradle,
+            "Android project version should be 1.5.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -279,6 +279,15 @@ def audit_android_and_docs() -> None:
                 "virtualMicros += timeout", '"millis" -> (io.micros() / 1_000L).toDouble()',
                 "maxOf(wallClockMicros, virtualMicros)"):
         require(api in sketch_engine, f"Sketch runtime API/grammar missing: {api}")
+    live_monitor = read("app/src/main/java/id/noval/robotlab/NovalLiveMonitor.kt")
+    require("NovalLiveMonitor.render(prefs)" in sketch_ui and "LIVE GPIO / CIRCUIT MONITOR" in sketch_ui,
+            "Sketch IDE live GPIO/circuit monitor UI is missing")
+    for field in ("device_oled_connected", "device_sensor_connected", "device_servo_connected",
+                  "device_buzzer_connected", "device_button_connected", "device_led_direct_connected"):
+        require(field in live_monitor, f"Live monitor is missing circuit flag: {field}")
+    for marker in ("pin(25)", "pin(26)", "pin(27)", "buttonState", "echoState",
+                   'optInt("18"', 'optInt("23"', "analog_input_32"):
+        require(marker in live_monitor, f"Live monitor is missing GPIO channel: {marker}")
     require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
             "Sketch IDE must expose its supported coding API and running state")
     require("WOKWI MCU" in sketch_ui and "ClipboardManager" in sketch_ui
@@ -314,7 +323,7 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.4.0" in readme,
+    require("Current development stage: 1.5.0" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")

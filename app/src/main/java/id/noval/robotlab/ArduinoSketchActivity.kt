@@ -26,6 +26,7 @@ class ArduinoSketchActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var console: TextView
     private lateinit var lcdPreview: NovalLcdPreviewView
+    private lateinit var liveMonitor: TextView
     private lateinit var runButton: Button
     private var activeTab = 1
     private val handler = Handler(Looper.getMainLooper())
@@ -36,6 +37,7 @@ class ArduinoSketchActivity : Activity() {
             val output = prefs.getString("sketch_console", "") ?: ""
             console.text = if (output.isBlank()) "Serial Monitor siap. Tekan BUILD lalu RUN." else output
             if (::lcdPreview.isInitialized) lcdPreview.refresh()
+            if (::liveMonitor.isInitialized) liveMonitor.text = NovalLiveMonitor.render(prefs)
             if (::status.isInitialized) {
                 status.text = if (SketchRuntimeSession.isRunning()) {
                     "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
@@ -189,6 +191,26 @@ class ArduinoSketchActivity : Activity() {
         }, lp())
         actions.addView(actionRow)
         root.addView(actions, LinearLayout.LayoutParams(-1, dp(44)))
+
+        val liveHeader = TextView(this).apply {
+            text = "LIVE GPIO / CIRCUIT MONITOR"
+            setTextColor(Color.rgb(109, 205, 225))
+            textSize = 9f
+            setPadding(dp(10), dp(4), dp(10), dp(2))
+            setBackgroundColor(Color.rgb(15, 29, 45))
+        }
+        root.addView(liveHeader, LinearLayout.LayoutParams(-1, dp(18)))
+        liveMonitor = TextView(this).apply {
+            text = NovalLiveMonitor.render(prefs)
+            setTextColor(Color.rgb(177, 224, 210))
+            textSize = 8f
+            typeface = android.graphics.Typeface.MONOSPACE
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setBackgroundColor(Color.rgb(6, 13, 23))
+            maxLines = 4
+        }
+        root.addView(liveMonitor, LinearLayout.LayoutParams(-1, dp(60)))
 
         val consoleHeader = TextView(this).apply {
             text = "SERIAL MONITOR / OUTPUT"
