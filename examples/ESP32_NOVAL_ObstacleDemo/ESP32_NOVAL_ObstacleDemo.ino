@@ -11,7 +11,8 @@
  *   HC-SR04 TRIG -> GPIO26 (avoids GPIO5 strapping-pin use)
  *   SG90 servo -> regulated external 5V supply; share GND with ESP32
  *   3-pin active buzzer module: VCC=3V3, GND=GND, IN=GPIO23
- *   LED: GPIO25 -> 1kΩ series resistor -> anode; cathode -> GND
+ *   NPN LED load: +5V -> 1kΩ R3 -> LED anode; LED cathode -> Q1 collector
+ *   2N2222 emitter -> GND; GPIO27 -> 1kΩ R4 -> Q1 base
  *   4-pin button: one internally common pair -> GPIO33; other pair -> GND
  *   Button uses INPUT_PULLUP; do not connect it to 5V.
  */
@@ -25,7 +26,7 @@ constexpr uint8_t TRIG_PIN = 26;
 constexpr uint8_t ECHO_PIN = 34;
 constexpr uint8_t SERVO_PIN = 18;
 constexpr uint8_t BUZZER_PIN = 23;
-constexpr uint8_t LED_PIN = 25;
+constexpr uint8_t NPN_BASE_PIN = 27;
 constexpr uint8_t BUTTON_PIN = 33;
 constexpr uint8_t OLED_SDA = 21;
 constexpr uint8_t OLED_SCL = 22;
@@ -103,11 +104,11 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   pinMode(BUZZER_PIN, OUTPUT);
-  pinMode(LED_PIN, OUTPUT);
+  pinMode(NPN_BASE_PIN, OUTPUT);
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   digitalWrite(TRIG_PIN, LOW);
   digitalWrite(BUZZER_PIN, LOW);
-  digitalWrite(LED_PIN, LOW);
+  digitalWrite(NPN_BASE_PIN, LOW);
 
   Wire.begin(OLED_SDA, OLED_SCL);
   displayReady = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
@@ -134,7 +135,7 @@ void loop() {
 
   gateServo.write(obstacleDetected ? 90 : 0);
   digitalWrite(BUZZER_PIN, obstacleDetected ? HIGH : LOW);
-  digitalWrite(LED_PIN, ledOn ? HIGH : LOW);
+  digitalWrite(NPN_BASE_PIN, ledOn ? HIGH : LOW);
 
   if (distanceCm < 0.0f) {
     Serial.println(F("HC-SR04 timeout"));

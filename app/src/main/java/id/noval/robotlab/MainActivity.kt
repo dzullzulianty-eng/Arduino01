@@ -114,9 +114,14 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         Module("SUPLAI REGULATED DC 5V", "Catu eksternal servo • GND wajib disatukan dengan ESP32", listOf(
             Terminal("ext5-vcc", "+5V", "power"), Terminal("ext5-gnd", "GND", "ground")
         ), 116f),
-        Module("LED INDIKATOR 5MM", "GPIO25 → R3 1kΩ → anoda • katoda → GND", listOf(
+        Module("LED INDIKATOR 5MM", "GPIO25 direct OR +5V → R3 → LED → NPN collector", listOf(
             Terminal("led-anode", "ANODA +", "signal"), Terminal("led-cathode", "KATODA −", "ground")
         ), 126f),
+        Module("TRANSISTOR NPN • 2N2222", "B = basis • C = kolektor • E = emitor • saklar sisi GND", listOf(
+            Terminal("npn-base", "B / BASIS", "signal"),
+            Terminal("npn-collector", "C / KOLEKTOR", "signal"),
+            Terminal("npn-emitter", "E / EMITOR", "ground")
+        ), 132f),
         Module("TACTILE PUSH BUTTON 4-KAKI", "A1–A2 satu kontak • B1–B2 kontak lawan", listOf(
             Terminal("btn-a1", "A1", "signal"), Terminal("btn-a2", "A2", "signal"),
             Terminal("btn-b1", "B1", "signal"), Terminal("btn-b2", "B2", "signal")
@@ -185,7 +190,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, rect(14f, 11f, 54f, 51f), 12f, cyan)
         centerTxt(c, "N", rect(14f, 11f, 54f, 51f), 22f, Color.rgb(5, 25, 35))
         txt(c, "NOVAL ROBOT LAB", 64f, 29f, 16f, text, true)
-        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.6.0", 64f, 45f, 9f, muted)
+        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.7.0", 64f, 45f, 9f, muted)
         txt(c, "BETA", screenW - 49f, 34f, 10f, cyan, true)
     }
 
@@ -232,13 +237,14 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 y += module.height + 10f
             }
             txt(c, "PETUNJUK KESELAMATAN", 16f, y + 7f, 11f, yellow, true)
-            rr(c, rect(16f, y + 18f, w - 16f, y + 132f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
+            rr(c, rect(16f, y + 18f, w - 16f, y + 152f), 10f, Color.rgb(37, 34, 27), Color.rgb(104, 83, 48))
             txt(c, "GPIO ESP32 memakai logika 3.3V; jangan beri sinyal 5V.", 28f, y + 40f, 9.2f, text, true)
-            txt(c, "ECHO: 1kΩ seri → GPIO34; 1.5kΩ dari titik tengah ke GND.", 28f, y + 58f, 8.2f, muted)
+            txt(c, "ECHO: R1 1kΩ seri → GPIO34; R2 1.5kΩ ke GND.", 28f, y + 58f, 8.2f, muted)
             txt(c, "Pembagi nominal 5V menghasilkan sekitar 3.0V.", 28f, y + 76f, 8.7f, muted)
-            txt(c, "TRIG memakai GPIO26 agar tidak memakai strap GPIO5.", 28f, y + 94f, 8.3f, muted)
-            txt(c, "Servo perlu 5V eksternal dan GND bersama.", 28f, y + 112f, 8.7f, muted)
-            wireListTop = y + 162f
+            txt(c, "NPN: GPIO27 → R4 1kΩ → B; E → GND; C → LED.", 28f, y + 94f, 8.1f, muted)
+            txt(c, "LED beban: +5V → R3 1kΩ → LED → kolektor.", 28f, y + 112f, 8.2f, muted)
+            txt(c, "Servo tetap memakai 5V eksternal dan GND bersama.", 28f, y + 130f, 8.0f, muted)
+            wireListTop = y + 200f
             contentHeight = wireListTop + max(1, wires.size) * 31f + resistorPlacements.size * 27f + 112f
         } else {
             drawSimulation(c, w)
@@ -278,20 +284,20 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, body, 13f, Color.rgb(221, 225, 220), Color.rgb(148, 160, 158))
         rr(c, rect(x + 5f, y + 5f, x + w - 5f, y + h - 5f), 10f, Color.rgb(235, 237, 232), Color.rgb(197, 204, 200))
         txt(c, "BREADBOARD MINI", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
-        txt(c, "15 KOLOM • R1 1kΩ / R2 1.5kΩ / R3 1kΩ", x + 12f, y + 35f, 5.8f, Color.rgb(96, 109, 106))
+        txt(c, "15 KOLOM • R1 1kΩ / R2 1.5kΩ / R3 & R4 1kΩ", x + 12f, y + 35f, 5.4f, Color.rgb(96, 109, 106))
 
-        val r1 = rect(x + w - 164f, y + 7f, x + w - 115f, y + 29f)
-        val r2 = rect(x + w - 109f, y + 7f, x + w - 60f, y + 29f)
-        val r3 = rect(x + w - 54f, y + 7f, x + w - 5f, y + 29f)
+        val r1 = rect(x + w - 158f, y + 7f, x + w - 123f, y + 29f)
+        val r2 = rect(x + w - 119f, y + 7f, x + w - 84f, y + 29f)
+        val r3 = rect(x + w - 80f, y + 7f, x + w - 45f, y + 29f)
+        val r4 = rect(x + w - 41f, y + 7f, x + w - 6f, y + 29f)
         breadboardButtonRects["place-r1"] = r1
         breadboardButtonRects["place-r2"] = r2
         breadboardButtonRects["place-r3"] = r3
-        rr(c, r1, 6f, if (placingResistorId == "R1") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
-        rr(c, r2, 6f, if (placingResistorId == "R2") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
-        rr(c, r3, 6f, if (placingResistorId == "R3") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
-        centerTxt(c, "R1", r1, 7f, Color.rgb(33, 48, 52))
-        centerTxt(c, "R2", r2, 7f, Color.rgb(33, 48, 52))
-        centerTxt(c, "R3", r3, 7f, Color.rgb(33, 48, 52))
+        breadboardButtonRects["place-r4"] = r4
+        listOf("R1" to r1, "R2" to r2, "R3" to r3, "R4" to r4).forEach { (id, area) ->
+            rr(c, area, 5f, if (placingResistorId == id) Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
+            centerTxt(c, id, area, 7f, Color.rgb(33, 48, 52))
+        }
 
         val gridLeft = x + 39f
         val gridRight = x + w - 25f
@@ -421,7 +427,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         wires.forEach { allIds.add(it.from); allIds.add(it.to) }
         requiredNets.forEach { allIds.addAll(it.second) }
         allIds.addAll(modules.flatMap { module -> module.terminals.map { it.id } })
-        allIds.addAll(listOf("esp-GPIO25", "esp-GPIO33"))
+        allIds.addAll(listOf("esp-GPIO25", "esp-GPIO27", "esp-GPIO33"))
         // Register every actual terminal on the mini breadboard.
         for (column in 1..15) {
             listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J").forEach { row ->
@@ -489,15 +495,45 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
     private fun activeOptionalNets(roots: Map<String, String>): List<Pair<String, List<String>>> {
         val extra = mutableListOf<Pair<String, List<String>>>()
-        val ledRequested = resistorPlacements.any { it.id == "R3" } ||
+        val npnRequested = resistorPlacements.any { it.id == "R4" } ||
+            wires.any { it.from.startsWith("npn-") || it.to.startsWith("npn-") }
+        val ledRequested = npnRequested || resistorPlacements.any { it.id == "R3" } ||
             wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
-        if (ledRequested) {
-            val r3 = resistorPlacements.firstOrNull { it.id == "R3" && it.value == "1kΩ" }
+        val r3 = resistorPlacements.firstOrNull { it.id == "R3" && it.value == "1kΩ" }
+        if (npnRequested) {
             if (r3 != null && breadboardNode(r3.firstHole) != breadboardNode(r3.secondHole)) {
-                val options = listOf(
-                    listOf(r3.firstHole, r3.secondHole),
-                    listOf(r3.secondHole, r3.firstHole)
-                )
+                val loadOptions = listOf(listOf(r3.firstHole, r3.secondHole), listOf(r3.secondHole, r3.firstHole))
+                fun loadScore(option: List<String>): Int {
+                    var score = 0
+                    if (isConnected(roots, "ext5-vcc", option[0])) score++
+                    if (isConnected(roots, option[1], "led-anode")) score++
+                    return score
+                }
+                val load = loadOptions.maxByOrNull { loadScore(it) }
+                if (load != null) {
+                    extra.add("NPN LOAD SUPPLY / R3 INPUT" to listOf("ext5-vcc", load[0]))
+                    extra.add("NPN LOAD / LED ANODE" to listOf(load[1], "led-anode"))
+                }
+            }
+            val r4 = resistorPlacements.firstOrNull { it.id == "R4" && it.value == "1kΩ" }
+            if (r4 != null && breadboardNode(r4.firstHole) != breadboardNode(r4.secondHole)) {
+                val baseOptions = listOf(listOf(r4.firstHole, r4.secondHole), listOf(r4.secondHole, r4.firstHole))
+                fun baseScore(option: List<String>): Int {
+                    var score = 0
+                    if (isConnected(roots, "esp-GPIO27", option[0])) score++
+                    if (isConnected(roots, option[1], "npn-base")) score++
+                    return score
+                }
+                val base = baseOptions.maxByOrNull { baseScore(it) }
+                if (base != null) {
+                    extra.add("NPN BASE DRIVER / GPIO27" to listOf("esp-GPIO27", base[0]))
+                    extra.add("NPN BASE / R4 OUTPUT" to listOf(base[1], "npn-base"))
+                }
+            }
+            extra.add("NPN COLLECTOR / LED CATHODE" to listOf("npn-collector", "led-cathode"))
+        } else if (ledRequested) {
+            if (r3 != null && breadboardNode(r3.firstHole) != breadboardNode(r3.secondHole)) {
+                val options = listOf(listOf(r3.firstHole, r3.secondHole), listOf(r3.secondHole, r3.firstHole))
                 fun score(option: List<String>): Int {
                     var result = 0
                     if (isConnected(roots, "esp-GPIO25", option[0])) result++
@@ -523,7 +559,10 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val r1 = resistorPlacements.firstOrNull { it.id == "R1" && it.value == "1kΩ" }
         val r2 = resistorPlacements.firstOrNull { it.id == "R2" && it.value == "1.5kΩ" }
         val r3 = resistorPlacements.firstOrNull { it.id == "R3" }
-        val ledRequested = resistorPlacements.any { it.id == "R3" } ||
+        val r4 = resistorPlacements.firstOrNull { it.id == "R4" }
+        val npnRequested = resistorPlacements.any { it.id == "R4" } ||
+            wires.any { it.from.startsWith("npn-") || it.to.startsWith("npn-") }
+        val ledRequested = npnRequested || resistorPlacements.any { it.id == "R3" } ||
             wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
         val buttonOrientation = activeButtonOrientation(roots)
         val buttonRequested = buttonOrientation != null
@@ -541,6 +580,16 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 }
             }
             if (resistorPlacements.count { it.id == "R3" } > 1) resistorIssues.add("R3 terpasang lebih dari satu kali.")
+        }
+        if (npnRequested) {
+            if (r4 == null) resistorIssues.add("Resistor R4 1kΩ untuk basis transistor belum dipasang.")
+            else {
+                if (r4.value != "1kΩ") resistorIssues.add("Nilai R4 untuk basis NPN harus 1kΩ.")
+                if (breadboardNode(r4.firstHole) == breadboardNode(r4.secondHole)) {
+                    resistorIssues.add("Kedua kaki R4 berada pada strip yang sama; resistor basis tersingkat.")
+                }
+            }
+            if (resistorPlacements.count { it.id == "R4" } > 1) resistorIssues.add("R4 terpasang lebih dari satu kali.")
         }
 
         var dividerOption: List<String>? = null
@@ -585,12 +634,13 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             netsForCheck.add("DIVIDER MIDPOINT / GPIO34" to listOf(option[1], option[2], "esp-GPIO34"))
         }
 
-        // LED cathode and the button ground-side contact join the existing common-GND network.
+        // Direct LED mode returns its cathode to GND. NPN low-side mode returns emitter to GND.
         val commonGroundIndex = netsForCheck.indexOfFirst { it.first == "COMMON GND / OLED + BUZZER + SENSOR + SERVO" }
-        if (commonGroundIndex >= 0 && (ledRequested || buttonRequested)) {
+        if (commonGroundIndex >= 0 && (ledRequested || buttonRequested || npnRequested)) {
             val groundNet = netsForCheck[commonGroundIndex]
             val extraGroundPins = mutableListOf<String>()
-            if (ledRequested) extraGroundPins.add("led-cathode")
+            if (ledRequested && !npnRequested) extraGroundPins.add("led-cathode")
+            if (npnRequested) extraGroundPins.add("npn-emitter")
             buttonOrientation?.let { extraGroundPins.add(it.second) }
             netsForCheck[commonGroundIndex] = groundNet.first to (groundNet.second + extraGroundPins)
         }
@@ -667,22 +717,23 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         simButton(c, "buzzer-toggle", if (buzzerActive) "MATIKAN" else "NYALAKAN", w - 133f, 739f, w - 24f, 771f, Color.rgb(52, 72, 94))
 
         rr(c, rect(16f, 791f, w - 16f, 896f), 12f, panel, border)
-        txt(c, "INPUT DIGITAL & LED INDIKATOR", 28f, 816f, 10f, cyan, true)
+        txt(c, "INPUT DIGITAL • LED / DRIVER NPN", 28f, 816f, 10f, cyan, true)
         fill(if (ledActive) Color.rgb(248, 190, 54) else Color.rgb(78, 91, 108))
         c.drawCircle(39f, 852f, 9f, p)
         stroke(if (ledActive) Color.rgb(255, 224, 130) else Color.rgb(126, 140, 157), 1.5f)
         c.drawCircle(39f, 852f, 10.5f, p)
         txt(c, if (ledActive) "LED ON" else "LED OFF", 57f, 856f, 10f, if (ledActive) yellow else muted, true)
+        txt(c, "NPN GPIO27: ${if (ledActive) "BASE HIGH / ON" else "BASE LOW / OFF"}", 57f, 874f, 7.6f, if (ledActive) green else muted, true)
         txt(c, "TOMBOL GPIO33", w * .48f, 842f, 8f, muted, true)
         simButton(c, "button-toggle", if (buttonPressed) "LEPASKAN" else "TEKAN", w - 119f, 850f, w - 24f, 883f, Color.rgb(52, 72, 94))
-        txt(c, "INPUT_PULLUP • ditekan = LOW", 28f, 881f, 8f, muted)
+        txt(c, "INPUT_PULLUP • ditekan = LOW", 28f, 889f, 7.5f, muted)
 
         rr(c, rect(16f, 908f, w - 16f, 1081f), 12f, Color.rgb(9, 16, 27), border)
         txt(c, "LOGIKA DEMO ARDUINO", 28f, 933f, 10f, cyan, true)
         txt(c, "bool obstacle = distanceCm < 20;", 28f, 959f, 9f, text)
         txt(c, "servo.write(obstacle ? 90 : 0);", 28f, 978f, 9f, text)
         txt(c, "digitalWrite(BUZZER, obstacle);", 28f, 997f, 9f, text)
-        txt(c, "digitalWrite(LED, obstacle || buttonPressed);", 28f, 1016f, 8.6f, text)
+        txt(c, "digitalWrite(NPN_BASE, obstacle || buttonPressed);", 28f, 1016f, 8.1f, text)
         txt(c, "// INPUT_PULLUP: tombol ditekan = LOW", 28f, 1035f, 8.4f, muted)
 
         rr(c, rect(16f, 1093f, w - 16f, 1175f), 12f, if (simulationRunning) Color.rgb(15, 49, 45) else panel, if (simulationRunning) Color.rgb(35, 128, 98) else border)
@@ -882,6 +933,18 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 rr(c, rect(board.right - 18f, board.top + 5f, board.right - 3f, board.bottom - 5f), 2f, Color.rgb(199, 144, 49), Color.rgb(235, 189, 92))
                 txt(c, "DC 5V", board.left + 22f, board.centerY() + 3f, 7f, Color.WHITE, true)
             }
+            key.startsWith("TRANSISTOR NPN") -> {
+                val body = rect(x + w * .43f, y + 48f, x + w * .57f, y + m.height - 42f)
+                rr(c, body, 13f, Color.rgb(31, 35, 40), Color.rgb(120, 133, 142))
+                fill(Color.rgb(213, 219, 208)); c.drawCircle(body.centerX() - 7f, body.top + 12f, 2f, p)
+                stroke(Color.rgb(183, 193, 190), 2f)
+                val baseY = body.centerY()
+                c.drawLine(body.left - 16f, baseY, body.left + 2f, baseY, p)
+                c.drawLine(body.centerX() - 4f, body.bottom - 4f, body.centerX() - 4f, y + m.height - 29f, p)
+                c.drawLine(body.centerX() + 4f, body.bottom - 4f, body.centerX() + 4f, y + m.height - 29f, p)
+                txt(c, "2N2222 • B C E", x + w * .34f, y + m.height - 35f, 6f, muted, true)
+                txt(c, if (ledActive) "SWITCH ON" else "SWITCH OFF", x + w * .36f, y + 43f, 6f, if (ledActive) green else muted, true)
+            }
             key.startsWith("LED INDIKATOR") -> {
                 val cx = x + w / 2f
                 val cy = y + 68f
@@ -963,9 +1026,9 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             }
         }
         val resistorTop = y + 19f + max(1, wires.size) * 31f
-        txt(c, "RESISTOR PADA BREADBOARD  •  ${resistorPlacements.size}/3", 16f, resistorTop, 10f, cyan, true)
+        txt(c, "RESISTOR PADA BREADBOARD  •  ${resistorPlacements.size}/4", 16f, resistorTop, 10f, cyan, true)
         if (resistorPlacements.isEmpty()) {
-            txt(c, "Pilih R1 1kΩ, R2 2kΩ, atau R3 1kΩ di papan.", 16f, resistorTop + 19f, 9f, muted)
+            txt(c, "R1 1kΩ • R2 1.5kΩ • R3/R4 1kΩ • pasang di dua strip.", 16f, resistorTop + 19f, 8.5f, muted)
         } else {
             resistorPlacements.forEachIndexed { index, placement ->
                 val rowY = resistorTop + 7f + index * 27f
@@ -989,6 +1052,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         id == "buzz-gnd" -> "BUZZER GND"; id == "buzz-sig" -> "BUZZER IN"
         id == "ext5-vcc" -> "SUPLAI +5V"; id == "ext5-gnd" -> "SUPLAI GND"
         id == "led-anode" -> "LED ANODA"; id == "led-cathode" -> "LED KATODA"
+        id == "npn-base" -> "NPN BASE"; id == "npn-collector" -> "NPN KOLEKTOR"; id == "npn-emitter" -> "NPN EMITOR"
         id == "btn-a1" -> "TOMBOL A1"; id == "btn-a2" -> "TOMBOL A2"
         id == "btn-b1" -> "TOMBOL B1"; id == "btn-b2" -> "TOMBOL B2"; else -> id
     }

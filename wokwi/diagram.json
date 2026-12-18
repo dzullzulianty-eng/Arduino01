@@ -88,6 +88,22 @@
       "attrs": {
         "color": "green"
       }
+    },
+    {
+      "type": "chip-noval-npn",
+      "id": "q_npn",
+      "top": 420,
+      "left": 520,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_base",
+      "top": 470,
+      "left": 350,
+      "attrs": {
+        "value": "1000"
+      }
     }
   ],
   "connections": [
@@ -200,21 +216,9 @@
       []
     ],
     [
-      "esp:D25",
-      "r_led:1",
-      "green",
-      []
-    ],
-    [
       "r_led:2",
       "led_status:A",
       "green",
-      []
-    ],
-    [
-      "led_status:C",
-      "esp:GND.1",
-      "black",
       []
     ],
     [
@@ -227,6 +231,36 @@
       "btn_status:2.l",
       "esp:GND.1",
       "black",
+      []
+    ],
+    [
+      "esp:VIN",
+      "r_led:1",
+      "red",
+      []
+    ],
+    [
+      "led_status:C",
+      "q_npn:C",
+      "black",
+      []
+    ],
+    [
+      "q_npn:E",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:D27",
+      "r_base:1",
+      "orange",
+      []
+    ],
+    [
+      "r_base:2",
+      "q_npn:B",
+      "orange",
       []
     ]
   ],

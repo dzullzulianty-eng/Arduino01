@@ -1,0 +1,9 @@
+{
+  "name": "NOVAL NPN Low-side Switch",
+  "author": "NOVAL Robot Lab",
+  "pins": [
+    "C",
+    "B",
+    "E"
+  ]
+}

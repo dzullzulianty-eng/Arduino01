@@ -2,15 +2,15 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 0.6.0
+## Current development stage: 0.7.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
-- 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, and four-pin tactile pushbutton.
+- 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, and four-pin tactile pushbutton.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
 - Power rails are represented as independent top/bottom positive/negative rails, each split at the midpoint (between columns 7 and 8). A rail segment is not assumed to connect through the break.
-- Place R1 (1 kΩ), R2 (1.5 kΩ), and optional R3 (1 kΩ LED current limiter) directly across two chosen breadboard holes. The app rejects a resistor whose two legs are on the same electrical strip.
+- Place R1 (1 kΩ), R2 (1.5 kΩ), R3 (1 kΩ LED current limiter), and optional R4 (1 kΩ NPN base resistor) directly across two chosen breadboard holes. The app rejects a resistor whose two legs are on the same electrical strip.
 - Virtual jumper wires connect board pins, module terminals, and individual breadboard holes. The electrical checker resolves wire connections together with breadboard strip topology.
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
@@ -49,12 +49,15 @@ The base nets are:
 
 R1 (1 kΩ) and R2 (1.5 kΩ) can be placed on any pair of different breadboard strips, provided the jumpers connect the correct resistor leads into the ECHO, midpoint, and common-ground nets. Resistor polarity does not matter. With a nominal 5 V ECHO signal, this ratio produces approximately 3.0 V at GPIO34 and leaves more margin from the ESP32 input limit than the former 1 kΩ / 2 kΩ ratio.
 
-### Optional LED and pushbutton
+### Optional direct LED, NPN driver, and pushbutton
 
-- LED: ESP32 GPIO25 → R3 1 kΩ → LED anode; LED cathode → common GND. R3 is a series current-limiting resistor and its two legs must remain on separate breadboard nodes. The 1 kΩ value is deliberately conservative for this 3.3 V training circuit.
+- Direct LED mode: ESP32 GPIO25 → R3 1 kΩ → LED anode; LED cathode → common GND.
+- NPN low-side LED mode: ESP32 GPIO27 → R4 1 kΩ → 2N2222 base; emitter → common GND; collector → LED cathode; regulated +5 V → R3 1 kΩ → LED anode. R3 limits LED current; R4 limits base current. Place both resistors across separate breadboard strips and connect their leads to the specified nodes. The checker switches to NPN mode when an NPN terminal is connected or R4 is placed; it then checks the resistor values and every path.
+- This is a small resistive LED load only. Do not connect a motor, relay coil, or other inductive/high-current load to this training path. Such loads need a separate driver design, current calculation, and flyback diode. This stage demonstrates a common-emitter low-side switch: the collector switches the load return to ground.
 - Four-pin tactile pushbutton: A1 and A2 are the internally common pair on one side; B1 and B2 are the internally common pair on the opposite side. Connect one internally common pin pair to GPIO33 and the opposite pair to common GND; the A/B sides may be swapped. Configure GPIO33 as `INPUT_PULLUP`; released reads HIGH and pressed reads LOW. Do not connect the button to 5 V.
 - The checker treats the button as normally open while validating wiring. It models each duplicate pin pair as internally common, but does not short the GPIO input to GND unless the physical button is actually pressed.
 - The app's virtual button is a toggle control for testing logic; it is not an electrical momentary-switch simulation.
+- The native simulator's NPN output indicator follows the virtual LED state. The checker verifies the NPN LED-driver topology but does not calculate collector current, gain, saturation voltage, or junction temperature.
 
 ### Electrical safety
 - ESP32 GPIOs are **not 5 V tolerant**. Do not connect HC-SR04 ECHO directly to GPIO34. Use R1 1 kΩ in series and R2 1.5 kΩ from the midpoint to GND; at nominal 5 V this gives about 3.0 V at GPIO34. This provides more margin for supply and resistor variation than the previous 1 kΩ / 2 kΩ ratio. Confirm the sensor's actual ECHO voltage and use a proper level shifter if it exceeds the design assumption.
@@ -64,6 +67,7 @@ R1 (1 kΩ) and R2 (1.5 kΩ) can be placed on any pair of different breadboard st
 - Always use a current-limiting resistor in series with a bare LED. This training circuit uses 1 kΩ from GPIO25 to the LED anode, with the cathode at GND.
 - Use the ESP32 internal pull-up for the button input. Wire the switch between GPIO33 and GND only; pressing the switch intentionally pulls the input LOW.
 - Use a three-pin active buzzer module in this native training circuit. A bare buzzer or a passive two-pin piezo is a different component.
+- 2N2222/2N2222A physical pin order can vary by manufacturer and package style. Connect by the exact component datasheet's B/C/E labels; do not assume a universal left-to-right leg order. The app displays functional B, C, and E terminals, not a guaranteed physical package pinout.
 - Board pin arrangements vary between ESP32 DevKit clones. The illustration follows a common 30-pin DevKit V1 reference layout; confirm the physical silkscreen and vendor pinout before wiring a real board.
 
 ## Simulation limits
@@ -76,7 +80,7 @@ For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `
 - Arduino firmware: [wokwi/sketch.ino](wokwi/sketch.ino)
 - Libraries: [wokwi/libraries.txt](wokwi/libraries.txt)
 
-The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino](examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino). It now reads the GPIO33 button with debouncing and controls the GPIO25 LED indicator.
+The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino](examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_ObstacleDemo.ino). It reads the GPIO33 button with debouncing and drives the NPN base from GPIO27 through R4 1 kΩ; the LED load is powered through R3 1 kΩ.
 
 ## Build APK
 

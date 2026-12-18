@@ -55,6 +55,8 @@ def audit_wokwi() -> None:
         "buzzer": "wokwi-buzzer",
         "r_top": "wokwi-resistor",
         "r_bottom": "wokwi-resistor",
+        "r_base": "wokwi-resistor",
+        "q_npn": "chip-noval-npn",
         "led_status": "wokwi-led",
         "r_led": "wokwi-resistor",
         "btn_status": "wokwi-pushbutton",
@@ -73,6 +75,7 @@ def audit_wokwi() -> None:
         "wokwi-resistor": {"1", "2"},
         "wokwi-led": {"A", "C"},
         "wokwi-pushbutton": {"1.l", "1.r", "2.l", "2.r"},
+        "chip-noval-npn": {"B", "C", "E"},
     }
     links: set[frozenset[str]] = set()
     for connection in diagram.get("connections", []):
@@ -107,9 +110,12 @@ def audit_wokwi() -> None:
         ("r_top:2", "esp:D34"),
         ("esp:D34", "r_bottom:1"),
         ("r_bottom:2", "esp:GND.1"),
-        ("esp:D25", "r_led:1"),
+        ("esp:VIN", "r_led:1"),
         ("r_led:2", "led_status:A"),
-        ("led_status:C", "esp:GND.1"),
+        ("led_status:C", "q_npn:C"),
+        ("q_npn:E", "esp:GND.1"),
+        ("esp:D27", "r_base:1"),
+        ("r_base:2", "q_npn:B"),
         ("btn_status:1.l", "esp:D33"),
         ("btn_status:2.l", "esp:GND.1"),
         ("servo:PWM", "esp:D18"),
@@ -120,7 +126,7 @@ def audit_wokwi() -> None:
     for a, b in expected_links:
         require(connected(a, b), f"diagram.json: missing wire {a} <-> {b}")
 
-    expected_values = {"r_top": "1000", "r_bottom": "1500", "r_led": "1000"}
+    expected_values = {"r_top": "1000", "r_bottom": "1500", "r_led": "1000", "r_base": "1000"}
     for component, expected in expected_values.items():
         actual = by_id[component].get("attrs", {}).get("value")
         require(str(actual) == expected,
@@ -137,7 +143,7 @@ def audit_firmware() -> None:
         "ECHO_PIN": 34,
         "SERVO_PIN": 18,
         "BUZZER_PIN": 23,
-        "LED_PIN": 25,
+        "NPN_BASE_PIN": 27,
         "BUTTON_PIN": 33,
         "OLED_SDA": 21,
         "OLED_SCL": 22,
@@ -160,6 +166,9 @@ def audit_firmware() -> None:
     require("tone(BUZZER_PIN, 2200)" in sketches["wokwi"]
             and "noTone(BUZZER_PIN)" in sketches["wokwi"],
             "Wokwi passive piezo must use tone/noTone")
+    for label in ("physical", "wokwi"):
+        require("digitalWrite(NPN_BASE_PIN, ledOn ? HIGH : LOW)" in sketches[label],
+                f"{files[label]}: NPN base must be driven from GPIO27")
 
 
 def audit_android_and_docs() -> None:
@@ -168,6 +177,8 @@ def audit_android_and_docs() -> None:
     manifest = read("app/src/main/AndroidManifest.xml")
     readme = read("README.md")
     wokwi_readme = read("wokwi/README.md")
+    chip_json_text = read("wokwi/noval-npn.chip.json")
+    chip_c = read("wokwi/noval-npn.chip.c")
 
     require('versionCode = 7' in gradle and 'versionName = "0.6.0"' in gradle,
             "Android project version should be 0.6.0")
@@ -185,6 +196,18 @@ def audit_android_and_docs() -> None:
             "snapshot-based Undo missing")
     require("checkedValidation?.checkedNets" in app,
             "checked wire colors must use every validated network")
+    require('Module("TRANSISTOR NPN • 2N2222"' in app and 'Terminal("npn-base"' in app,
+            "Android NPN module or base terminal missing")
+    require('"NPN BASE DRIVER / GPIO27"' in app and 'it.id == "R4" && it.value == "1kΩ"' in app,
+            "Android NPN base resistor path missing")
+    try:
+        chip_definition = json.loads(chip_json_text)
+    except json.JSONDecodeError as error:
+        fail(f"noval-npn.chip.json is invalid: {error}")
+    require(chip_definition.get("pins") == ["C", "B", "E"],
+            "NPN custom chip must define C/B/E pins")
+    require("pin_mode(chip->collector, OUTPUT_LOW)" in chip_c and "pin_watch(chip->base" in chip_c,
+            "NPN custom chip switch code missing")
     require('android:label="NOVAL Robot Lab"' in manifest,
             "Android app label mismatch")
     require("Current development stage: 0.6.0" in readme,
@@ -202,7 +225,8 @@ def main() -> None:
     print("NOVAL repository audit: PASS")
     print("Verified Wokwi component pins/wires and resistor values;")
     print("firmware GPIO constants and input mode; Android mappings,")
-    print("resistor art, validation nets, Undo, documentation and version.")
+    print("resistor art, NPN B/C/E connections and custom-chip switch,")
+    print("Undo, documentation and version.")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@
  *
  * Libraries: ESP32Servo, Adafruit GFX Library, Adafruit SSD1306
  * HC-SR04 ECHO uses a 1k/1.5k divider; GPIO26 is used for TRIG to avoid strap GPIO5.
- * LED uses a 1k series resistor; GPIO33 button uses INPUT_PULLUP (pressed = LOW).
+ * NPN low-side LED driver: GPIO27 -> 1k base resistor -> custom PN2222 B pin.
+ * LED load is powered from VIN through 1k; PN2222 C sinks to E/GND. Button GPIO33 uses INPUT_PULLUP.
  */
 
 #include <Wire.h>
@@ -16,7 +17,7 @@ constexpr uint8_t TRIG_PIN = 26;
 constexpr uint8_t ECHO_PIN = 34;
 constexpr uint8_t SERVO_PIN = 18;
 constexpr uint8_t BUZZER_PIN = 23;
-constexpr uint8_t LED_PIN = 25;
+constexpr uint8_t NPN_BASE_PIN = 27;
 constexpr uint8_t BUTTON_PIN = 33;
 constexpr uint8_t OLED_SDA = 21;
 constexpr uint8_t OLED_SCL = 22;
@@ -87,10 +88,10 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   pinMode(BUZZER_PIN, OUTPUT);
-  pinMode(LED_PIN, OUTPUT);
+  pinMode(NPN_BASE_PIN, OUTPUT);
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   digitalWrite(TRIG_PIN, LOW);
-  digitalWrite(LED_PIN, LOW);
+  digitalWrite(NPN_BASE_PIN, LOW);
   Wire.begin(OLED_SDA, OLED_SCL);
   displayReady = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   gateServo.setPeriodHertz(50);
@@ -105,7 +106,7 @@ void loop() {
   const bool buttonIsPressed = readButtonPressed();
   const bool ledOn = obstacleDetected || buttonIsPressed;
   gateServo.write(obstacleDetected ? 90 : 0);
-  digitalWrite(LED_PIN, ledOn ? HIGH : LOW);
+  digitalWrite(NPN_BASE_PIN, ledOn ? HIGH : LOW);
 
   // Wokwi's two-pin buzzer is a passive piezo component.
   if (obstacleDetected) {
