@@ -25,5 +25,8 @@ android {
 }
 
 dependencies {
-    implementation("com.github.mik3y:usb-serial-for-android:3.12.0")
+    implementation("com.github.mik3y:usb-serial-for-android:3.12.0") {
+        exclude(group = "androidx.annotation", module = "annotation")
+    }
+    implementation("androidx.annotation:annotation:1.9.1")
 }
