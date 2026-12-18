@@ -1084,12 +1084,48 @@ private class Noval3DRenderer(
             same("npn-emitter", "esp-GND") &&
             resistorBridge("esp-GPIO27", "npn-base", "r4-a", "r4-b")
 
-        val powerFaults = NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) }
+        fun node(id: String): String = uf.find(nodeForEndpoint(id))
+        val fixedVoltages = mutableListOf(
+            DcVoltageSource(node("esp-3V3"), 3.3, "ESP32 3V3"),
+            DcVoltageSource(node("esp-VIN5V"), 5.0, "ESP32 VIN/5V"),
+            DcVoltageSource(node("esp-GND"), 0.0, "ESP32 GND"),
+            DcVoltageSource(node("esp-GND2"), 0.0, "ESP32 GND2")
+        )
+        if (placed(PartKind.POWER)) {
+            fixedVoltages += DcVoltageSource(node("ext5-vcc"), 5.0, "Suplai eksternal +5V")
+            fixedVoltages += DcVoltageSource(node("ext5-gnd"), 0.0, "Suplai eksternal GND")
+        }
+        // The HC-SR04 ECHO pin is evaluated at its nominal 5 V HIGH level.
+        if (sensorConnected) {
+            fixedVoltages += DcVoltageSource(node("sonar-echo"), 5.0, "HC-SR04 ECHO HIGH")
+        }
+
+        val resistorElements = mutableListOf<DcResistor>()
+        if (placed(PartKind.R1)) resistorElements += DcResistor("R1", node("r1-a"), node("r1-b"), 1_000.0)
+        if (placed(PartKind.R2)) resistorElements += DcResistor("R2", node("r2-a"), node("r2-b"), 1_500.0)
+        if (placed(PartKind.R3)) resistorElements += DcResistor("R3", node("r3-a"), node("r3-b"), 1_000.0)
+        if (placed(PartKind.R4)) resistorElements += DcResistor("R4", node("r4-a"), node("r4-b"), 1_000.0)
+
+        val dc = NovalElectricalModel.solveDcNetwork(fixedVoltages, resistorElements)
+        val powerFaults = (
+            NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) } +
+                dc.sourceConflicts
+            ).distinct()
         val powerFaultMessage = powerFaults.firstOrNull().orEmpty()
-        val divider = if (sensorConnected && powerFaults.isEmpty()) {
-            NovalElectricalModel.calculateDividerVoltage(5.0, 1_000.0, 1_500.0)
-        } else null
+        val echoNodeVoltage = dc.nodeVoltages[node("esp-GPIO34")]
+        val r1Branch = dc.branches["R1"]
+        val r2Branch = dc.branches["R2"]
+        val dividerSolved = sensorConnected && powerFaults.isEmpty() &&
+            echoNodeVoltage != null && r1Branch?.status == "SOLVED" && r2Branch?.status == "SOLVED"
         val circuitRevision = preferences.getLong("circuit_revision", 0L) + 1L
+        val dcNodeCount = dc.nodeVoltages.size + dc.floatingNodes.size
+        val dcBranchSummary = dc.branches.entries
+            .sortedBy { it.key }
+            .joinToString(" • ") { (id, branch) ->
+                if (branch.status == "SOLVED") {
+                    "$id ${"%.2f".format(java.util.Locale.US, kotlin.math.abs(branch.currentMilliAmps ?: 0.0))}mA"
+                } else "$id ${branch.status}"
+            }
 
         preferences.edit()
             .putBoolean("device_sensor_connected", sensorConnected)
@@ -1101,10 +1137,16 @@ private class Noval3DRenderer(
             .putBoolean("device_led_npn_connected", ledNpnConnected)
             .putBoolean("device_power_fault", powerFaults.isNotEmpty())
             .putString("device_power_fault_message", powerFaultMessage)
-            .putFloat("device_echo_divider_voltage_v", (divider?.outputVoltage ?: 0.0).toFloat())
-            .putFloat("device_echo_divider_current_ma", (divider?.currentMilliAmps ?: 0.0).toFloat())
-            .putFloat("device_echo_r1_power_mw", (divider?.upperPowerMilliwatts ?: 0.0).toFloat())
-            .putFloat("device_echo_r2_power_mw", (divider?.lowerPowerMilliwatts ?: 0.0).toFloat())
+            .putFloat("device_echo_divider_voltage_v", if (dividerSolved) echoNodeVoltage!!.toFloat() else 0f)
+            .putFloat("device_echo_divider_current_ma", if (dividerSolved) kotlin.math.abs(r1Branch!!.currentMilliAmps ?: 0.0).toFloat() else 0f)
+            .putFloat("device_echo_r1_power_mw", if (dividerSolved) (r1Branch!!.powerMilliwatts ?: 0.0).toFloat() else 0f)
+            .putFloat("device_echo_r2_power_mw", if (dividerSolved) (r2Branch!!.powerMilliwatts ?: 0.0).toFloat() else 0f)
+            .putInt("device_dc_network_node_count", dcNodeCount)
+            .putInt("device_dc_network_resistor_count", resistorElements.size)
+            .putInt("device_dc_network_floating_count", dc.floatingNodes.size)
+            .putString("device_dc_network_branch_summary", dcBranchSummary)
+            .putString("device_dc_network_fault", (dc.sourceConflicts + dc.invalidResistors).joinToString(" • "))
+            .putString("device_echo_divider_status", if (dividerSolved) "SOLVED" else if (sensorConnected) "NOT_SOLVED" else "OPEN")
             .putLong("circuit_revision", circuitRevision)
             .apply()
     }
