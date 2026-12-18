@@ -80,12 +80,16 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             Terminal("sonar-vcc", "VCC 5V", "power"), Terminal("sonar-gnd", "GND", "ground"),
             Terminal("sonar-trig", "TRIG", "signal"), Terminal("sonar-echo", "ECHO SAFE", "signal")
         ), 116f),
-        Module("SERVO SG90", "Servo perlu catu 5V memadai dan GND bersama", listOf(
+        Module("SERVO SG90", "Sinyal GPIO18; catu 5V eksternal dan GND bersama", listOf(
             Terminal("servo-vcc", "VCC 5V", "power"), Terminal("servo-gnd", "GND", "ground"),
             Terminal("servo-sig", "SIGNAL", "signal")
         ), 104f),
-        Module("BUZZER AKTIF 3.3V", "Keluaran suara sederhana", listOf(
-            Terminal("buzz-plus", "+", "power"), Terminal("buzz-minus", "−", "ground")
+        Module("BUZZER MODULE • 3 PIN", "Modul buzzer aktif dengan pin VCC, GND, dan IN", listOf(
+            Terminal("buzz-vcc", "VCC", "power"), Terminal("buzz-gnd", "GND", "ground"),
+            Terminal("buzz-sig", "IN", "signal")
+        ), 104f),
+        Module("SUPLAI DC 5V EKSTERNAL", "Catu teratur untuk servo; satukan ground dengan ESP32", listOf(
+            Terminal("ext5-vcc", "+5V", "power"), Terminal("ext5-gnd", "GND", "ground")
         ), 94f)
     )
 
@@ -94,9 +98,10 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         Wire("esp-GPIO21", "oled-sda"), Wire("esp-GPIO22", "oled-scl"),
         Wire("esp-VIN5V", "sonar-vcc"), Wire("esp-GND2", "sonar-gnd"),
         Wire("esp-GPIO5", "sonar-trig"), Wire("esp-GPIO34", "sonar-echo"),
-        Wire("esp-VIN5V", "servo-vcc"), Wire("esp-GND2", "servo-gnd"),
-        Wire("esp-GPIO18", "servo-sig"), Wire("esp-GPIO23", "buzz-plus"),
-        Wire("esp-GND", "buzz-minus")
+        Wire("ext5-vcc", "servo-vcc"), Wire("ext5-gnd", "servo-gnd"),
+        Wire("ext5-gnd", "esp-GND2"), Wire("esp-GPIO18", "servo-sig"),
+        Wire("esp-3V3", "buzz-vcc"), Wire("esp-GND", "buzz-gnd"),
+        Wire("esp-GPIO23", "buzz-sig")
     )
 
     init { isFocusable = true }
@@ -367,8 +372,9 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         id == "sonar-vcc" -> "SONAR VCC"; id == "sonar-gnd" -> "SONAR GND"
         id == "sonar-trig" -> "TRIG"; id == "sonar-echo" -> "ECHO SAFE"
         id == "servo-vcc" -> "SERVO 5V"; id == "servo-gnd" -> "SERVO GND"
-        id == "servo-sig" -> "SERVO SIG"; id == "buzz-plus" -> "BUZZER +"
-        id == "buzz-minus" -> "BUZZER −"; else -> id
+        id == "servo-sig" -> "SERVO SIG"; id == "buzz-vcc" -> "BUZZER VCC"
+        id == "buzz-gnd" -> "BUZZER GND"; id == "buzz-sig" -> "BUZZER IN"
+        id == "ext5-vcc" -> "SUPLAI +5V"; id == "ext5-gnd" -> "SUPLAI GND"; else -> id
     }
 
     private fun wireColor(w: Wire): Int {
