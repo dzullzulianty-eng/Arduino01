@@ -84,6 +84,6 @@ internal object NovalLiveMonitor {
                 "P1/P2 ${"%.1f".format(Locale.US, r1Power)}/${"%.1f".format(Locale.US, r2Power)}mW"
             else -> "DIVIDER: sensor atau jaringan R1/R2 belum terhubung"
         }
-        return "$line1$n$line2$n$line3$n$diagnostics"
+        return "$line1\n$line2\n$line3\n$diagnostics"
     }
 }
