@@ -463,11 +463,12 @@ def audit_android_and_docs() -> None:
         require(marker in live_monitor, f"Live monitor missing nonlinear semiconductor telemetry: {marker}")
     for marker in ("FRAME_PERIOD_MICROS = 20_000L", "MIN_PULSE_MICROS = 500",
                    "MAX_PULSE_MICROS = 2_500", "NOMINAL_SPEED_DEGREES_PER_SECOND",
-                   "fun pulseWidthMicros", "fun advancePosition", "fun estimate"):
+                   "fun pulseWidthMicros", "fun signalHighAt", "fun advancePosition", "fun estimate"):
         require(marker in servo_model, f"Servo motion model missing: {marker}")
     for marker in ("angleMapsToGenericServoPulseEndpointsAndCenter",
                    "angleCommandIsClampedBeforePulseGeneration",
                    "pulseWidthConvertsBackToClampedAngle",
+                   "servoControlPulseRepeatsEveryTwentyMilliseconds",
                    "servoMovesAtNominalRateAndDoesNotTeleport",
                    "servoMotionDoesNotOvershootTarget",
                    "zeroOrNegativeElapsedTimeDoesNotMoveServo",
@@ -480,7 +481,8 @@ def audit_android_and_docs() -> None:
             and "servoPositionDegrees" in scene3d,
             "3D servo horn must interpolate from monotonic time instead of teleporting to its target")
     for field in ("device_servo_angle_deg", "device_servo_target_angle_deg",
-                  "device_servo_command_pulse_us", "device_servo_remaining_ms",
+                  "device_servo_command_pulse_us", "device_servo_frame_period_us",
+                  "device_servo_remaining_ms",
                   "device_servo_motion_status"):
         require(field in scene3d, f"Servo motion telemetry missing: {field}")
     for marker in ("MAX_SIGNAL_FREQUENCY_HZ = 20_000", "fun waveform",
@@ -488,6 +490,7 @@ def audit_android_and_docs() -> None:
         require(marker in buzzer_model, f"Buzzer waveform model missing: {marker}")
     for marker in ("zeroFrequencyProducesSilentOutput",
                    "oneKilohertzProducesOneMillisecondPeriodAndHalfDuty",
+                   "oddPeriodFrequencyStillRoundsToFiftyPercentDuty",
                    "waveformAlternatesHighAndLowWithinEachPeriod",
                    "supportedFrequencyBoundariesHaveFinitePeriods",
                    "unsupportedFrequencyIsReportedInsteadOfInventingWaveform",
