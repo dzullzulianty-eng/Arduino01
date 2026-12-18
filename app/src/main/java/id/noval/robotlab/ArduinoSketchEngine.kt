@@ -964,6 +964,12 @@ object SketchRuntimeSession {
     ): SketchBuildResult {
         val result = ArduinoSketchCompiler.build(source)
         val program = result.program as? SketchProgram ?: return result
+        context.applicationContext.getSharedPreferences(
+            "noval_3d_workspace", Context.MODE_PRIVATE
+        ).edit()
+            .putString("sketch_runtime_status", "STARTING • setup() menunggu worker.")
+            .putBoolean("sketch_running", false)
+            .apply()
         val generation = synchronized(generationLock) {
             requestedGeneration += 1L
             requestedGeneration
@@ -1008,6 +1014,7 @@ object SketchRuntimeSession {
                     return@post
                 }
                 appendLog("BUILD VIRTUAL OK • setup() dijalankan pada worker simulasi.")
+                preferences?.edit()?.putString("sketch_runtime_status", "RUNNING • setup()/loop() aktif")?.apply()
                 publishState()
                 handler.postDelayed(loopTask, setupDelay.coerceIn(1L, 5_000L))
             } catch (e: Exception) {
@@ -1344,6 +1351,13 @@ object SketchRuntimeSession {
         buzzer = false
         appendLog(message)
         publishState()
+        val status = if (message.contains("ERROR", ignoreCase = true)) {
+            "ERROR • " + message.take(150)
+        } else {
+            "STOPPED • " + message.take(150)
+        }
+        preferences?.edit()?.putString("sketch_runtime_status", status)
+            ?.putBoolean("sketch_running", false)?.apply()
     }
 
     const val DEFAULT_SKETCH = """// NOVAL Arduino Sketch • ESP32 DevKit
