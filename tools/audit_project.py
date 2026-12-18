@@ -546,8 +546,8 @@ def audit_android_and_docs() -> None:
             and "device_transient_step_us" in scene3d
             and "device_transient_step_us" in live_monitor,
             "RC telemetry must expose its actual bounded integration time step")
-    require('"INVALID_DT" -> "C1 ou langkah waktu RC memiliki nilai tidak valid."' in scene3d
-            and '"INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"' in live_monitor,
+    require('"INVALID", "INVALID_DT" -> issues.add("C1 atau langkah waktu RC memiliki nilai tidak valid.")' in scene3d
+            and '"INVALID", "INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"' in live_monitor,
             "RC invalid-time-step state must be visible and block circuit validation")
     for field in ("device_transient_c1_status", "device_transient_c1_voltage_v",
                   "device_transient_c1_current_ma", "device_transient_c1_energy_mj"):
