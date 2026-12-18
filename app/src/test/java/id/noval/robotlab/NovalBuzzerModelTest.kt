@@ -34,6 +34,14 @@ class NovalBuzzerModelTest {
     }
 
     @Test
+    fun oddPeriodFrequencyStillRoundsToFiftyPercentDuty() {
+        val signal = NovalBuzzerModel.waveform(3)
+        assertEquals(333_333, signal.periodMicros)
+        assertEquals(50, signal.dutyPercent)
+        assertEquals(signal.periodMicros, signal.highMicros + signal.lowMicros)
+    }
+
+    @Test
     fun supportedFrequencyBoundariesHaveFinitePeriods() {
         assertEquals(1_000_000, NovalBuzzerModel.waveform(1).periodMicros)
         assertEquals(50, NovalBuzzerModel.waveform(20_000).periodMicros)
