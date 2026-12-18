@@ -2,6 +2,7 @@ package id.noval.robotlab
 
 import android.app.Activity
 import android.graphics.Color
+import android.content.SharedPreferences
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
@@ -12,7 +13,10 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -46,6 +50,29 @@ private enum class PartKind(
     R4("Resistor R4 • 1kΩ", 0.98f, 0.30f, Color.rgb(204, 173, 119), true)
 }
 
+private data class Wire3D(val from: String, val to: String)
+private data class Point3D(val x: Float, val y: Float, val z: Float)
+private data class Endpoint3D(val id: String, val label: String, val point: Point3D, val priority: Int)
+private data class Check3DResult(val missing: List<String>, val resistorIssues: List<String>, val shorts: List<String>) {
+    val passed: Boolean get() = missing.isEmpty() && resistorIssues.isEmpty() && shorts.isEmpty()
+}
+private class CircuitUnionFind {
+    private val parent = mutableMapOf<String, String>()
+    fun find(value: String): String {
+        val p = parent[value] ?: value.also { parent[value] = it }
+        if (p == value) return value
+        val root = find(p)
+        parent[value] = root
+        return root
+    }
+    fun union(a: String, b: String) {
+        val ra = find(a)
+        val rb = find(b)
+        if (ra != rb) parent[ra] = rb
+    }
+    fun same(a: String, b: String): Boolean = find(a) == find(b)
+}
+
 private data class ScenePart(
     val kind: PartKind,
     val trayX: Float,
@@ -77,7 +104,6 @@ class Noval3DActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(9, 17, 29))
         }
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -90,14 +116,14 @@ class Noval3DActivity : Activity() {
             textSize = 15f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
-        header.addView(heading, LinearLayout.LayoutParams(0, dp(52), 1f))
-        header.addView(makeButton("KEMBALI") { finish() }, LinearLayout.LayoutParams(dp(94), dp(38)))
-        root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        header.addView(heading, LinearLayout.LayoutParams(0, dp(44), 1f))
+        header.addView(makeButton("KEMBALI") { finish() }, LinearLayout.LayoutParams(dp(92), dp(34)))
+        root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
 
+        scene = Noval3DRenderer(getSharedPreferences("noval_3d_workspace", MODE_PRIVATE))
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(2)
             setEGLConfigChooser(8, 8, 8, 8, 16, 0)
-            scene = Noval3DRenderer()
             setRenderer(scene)
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
             setOnTouchListener { _, event ->
@@ -108,21 +134,42 @@ class Noval3DActivity : Activity() {
         root.addView(glView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         status = TextView(this).apply {
-            text = "Pilih komponen di bawah, lalu ketuk area kosong pada papan."
+            text = "Pilih komponen atau MODE KABEL. Susunan dan kabel tersimpan otomatis."
             setTextColor(Color.rgb(111, 222, 203))
-            textSize = 11f
-            setPadding(dp(12), dp(7), dp(12), dp(7))
+            textSize = 10.5f
+            setPadding(dp(10), dp(4), dp(10), dp(4))
             setBackgroundColor(Color.rgb(15, 29, 45))
+            maxLines = 2
         }
-        root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
 
-        val hint = TextView(this).apply {
-            text = "Geser untuk memutar • cubit untuk zoom • ketuk untuk memasang"
-            setTextColor(Color.rgb(167, 184, 205))
-            textSize = 10f
-            setPadding(dp(12), dp(5), dp(12), dp(5))
+        val distanceRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            setBackgroundColor(Color.rgb(13, 24, 39))
         }
-        root.addView(hint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(27)))
+        val distanceLabel = TextView(this).apply {
+            text = "JARAK 45 cm"
+            setTextColor(Color.WHITE)
+            textSize = 10f
+        }
+        distanceRow.addView(distanceLabel, LinearLayout.LayoutParams(dp(90), dp(30)))
+        val distanceSlider = SeekBar(this).apply {
+            max = 195
+            progress = 40
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val cm = progress + 5
+                    distanceLabel.text = "JARAK ${cm} cm"
+                    scene.setDistanceCm(cm)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        distanceRow.addView(distanceSlider, LinearLayout.LayoutParams(0, dp(30), 1f))
+        root.addView(distanceRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
 
         val componentScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -130,34 +177,43 @@ class Noval3DActivity : Activity() {
         }
         val componentRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+            setPadding(dp(6), dp(3), dp(6), dp(3))
         }
         PartKind.values().forEach { kind ->
             componentRow.addView(makeButton(kind.title) {
                 scene.select(kind)
-                setStatus("Dipilih: " + kind.title + ". Ketuk titik kosong untuk memasang.")
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply {
-                marginEnd = dp(6)
+                setStatus("Dipilih: ${kind.title}. Ketuk lokasi pemasangan di papan.")
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                marginEnd = dp(5)
             })
         }
         componentScroll.addView(componentRow)
-        root.addView(componentScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        root.addView(componentScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
 
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(7), dp(3), dp(7), dp(6))
+        val toolScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.rgb(13, 24, 39))
         }
-        controls.addView(makeButton("PUTAR 90°") { scene.rotateSelected() }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) })
-        controls.addView(makeButton("BATAL") {
-            scene.cancelSelection()
-            setStatus("Pemilihan komponen dibatalkan.")
-        }, LinearLayout.LayoutParams(0, dp(40), 0.8f).apply { marginEnd = dp(5) })
-        controls.addView(makeButton("RESET POSISI") {
-            scene.resetParts()
-            setStatus("Semua komponen dikembalikan ke baki.")
-        }, LinearLayout.LayoutParams(0, dp(40), 1.1f))
-        root.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        val toolRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+        }
+        val controls = listOf(
+            "MODE KABEL" to { scene.toggleWireMode() },
+            "PERIKSA" to { scene.checkCircuit() },
+            "RUN DEMO" to { scene.runDemo() },
+            "TEKAN TOMBOL" to { scene.toggleButton() },
+            "PUTAR 90°" to { scene.rotateSelected() },
+            "UNDO KABEL" to { scene.undoWire() },
+            "RESET SEMUA" to { scene.resetAll() }
+        )
+        controls.forEach { (label, action) ->
+            toolRow.addView(makeButton(label, action), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                marginEnd = dp(5)
+            })
+        }
+        toolScroll.addView(toolRow)
+        root.addView(toolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
 
         scene.onStatus = { message -> runOnUiThread { setStatus(message) } }
         setContentView(root)
@@ -166,10 +222,10 @@ class Noval3DActivity : Activity() {
     private fun makeButton(label: String, action: () -> Unit): Button {
         return Button(this).apply {
             text = label
-            textSize = 10f
+            textSize = 9f
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setPadding(dp(8), 0, dp(8), 0)
+            setPadding(dp(7), 0, dp(7), 0)
             setBackgroundColor(Color.rgb(34, 75, 99))
             setOnClickListener { action() }
         }
@@ -203,15 +259,15 @@ class Noval3DActivity : Activity() {
                 } else {
                     val dx = event.x - lastX
                     val dy = event.y - lastY
-                    if (abs(event.x - downX) > dp(5).toFloat() || abs(event.y - downY) > dp(5).toFloat()) dragging = true
+                    if (kotlin.math.abs(event.x - downX) > dp(5) || kotlin.math.abs(event.y - downY) > dp(5)) dragging = true
                     if (dragging) scene.orbit(dx, dy)
                     lastX = event.x
                     lastY = event.y
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (!dragging && abs(event.x - downX) < dp(12) && abs(event.y - downY) < dp(12)) {
-                    scene.placeAtScreen(event.x, event.y, glView.width, glView.height)
+                if (!dragging && kotlin.math.abs(event.x - downX) < dp(12) && kotlin.math.abs(event.y - downY) < dp(12)) {
+                    scene.handleTapScreen(event.x, event.y, glView.width, glView.height)
                 }
                 lastPinch = 0f
             }
@@ -235,15 +291,23 @@ class Noval3DActivity : Activity() {
     }
 
     override fun onPause() {
-        if (::glView.isInitialized) glView.onPause()
+        if (::glView.isInitialized) {
+            scene.saveState()
+            glView.onPause()
+        }
         super.onPause()
     }
 }
 
-private class Noval3DRenderer : GLSurfaceView.Renderer {
+private class Noval3DRenderer(
+    private val preferences: SharedPreferences
+) : GLSurfaceView.Renderer {
     var onStatus: ((String) -> Unit)? = null
     private val parts = defaultParts()
+    private val wires = mutableListOf<Wire3D>()
     private var selectedKind: PartKind? = null
+    private var wireMode = false
+    private var firstWireEndpoint: String? = null
     private var dirty = true
     private var vertexBuffer: FloatBuffer? = null
     private var vertexCount = 0
@@ -258,36 +322,101 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
     private var aspect = 1f
 
     private val holeRows = floatArrayOf(-1.40f, -1.08f, -0.76f, -0.44f, -0.12f, 0.44f, 0.76f, 1.08f, 1.40f, 1.72f)
+    private val rowNames = listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
     private val columnStep = 0.32f
     private val holeStartX = -2.24f
+    private val espX = -5.70f
 
-    @Synchronized
-    fun select(kind: PartKind) {
+    private var simulationRunning = false
+    private var distanceCm = 45
+    private var servoAngle = 0
+    private var buzzerActive = false
+    private var ledActive = false
+    private var buttonPressed = false
+    private var oledLine1 = "NOVAL SIAP"
+    private var oledLine2 = "Jarak: 45 cm"
+
+    init { loadState() }
+
+    @Synchronized fun select(kind: PartKind) {
         selectedKind = kind
+        wireMode = false
+        firstWireEndpoint = null
         dirty = true
-        report("Dipilih: " + kind.title + ". Ketuk lokasi pemasangan pada adegan 3D.")
+        report("Dipilih: ${kind.title}. Ketuk lokasi pemasangan.")
     }
 
-    @Synchronized
-    fun cancelSelection() {
+    @Synchronized fun toggleWireMode() {
         selectedKind = null
-        report("Pemilihan komponen dibatalkan.")
+        wireMode = !wireMode
+        firstWireEndpoint = null
+        dirty = true
+        report(if (wireMode) "MODE KABEL AKTIF. Pilih dua pin, terminal, atau lubang." else "MODE KABEL dimatikan.")
     }
 
-    @Synchronized
-    fun rotateSelected() {
+    @Synchronized fun rotateSelected() {
         val kind = selectedKind
         if (kind == null) {
-            report("Pilih komponen terlebih dahulu sebelum memutar.")
+            report("Pilih komponen dari baki sebelum memutar.")
             return
         }
-        parts.firstOrNull { it.kind == kind }?.let { it.rotation = (it.rotation + 90) % 180 }
+        val item = parts.firstOrNull { it.kind == kind } ?: return
+        item.rotation = (item.rotation + 90) % 180
+        saveState()
         dirty = true
-        report("Orientasi " + kind.title + " diputar 90°. Ketuk lokasi pemasangan.")
+        report("Komponen diputar 90°. Ketuk titik pemasangan; kaki akan mengikuti kisi.")
     }
 
-    @Synchronized
-    fun resetParts() {
+    @Synchronized fun setDistanceCm(value: Int) {
+        distanceCm = value.coerceIn(5, 200)
+        oledLine2 = "Jarak: ${distanceCm} cm"
+        if (simulationRunning) updateOutputs()
+        dirty = true
+    }
+
+    @Synchronized fun toggleButton() {
+        if (!simulationRunning) {
+            report("Jalankan RUN DEMO setelah rangkaian lolos PERIKSA.")
+            return
+        }
+        if (parts.none { it.kind == PartKind.BUTTON && it.placed }) {
+            report("Pasang tombol tactile dan sambungkan GPIO33/GND dahulu.")
+            return
+        }
+        buttonPressed = !buttonPressed
+        updateOutputs()
+        report(if (buttonPressed) "Tombol virtual ditekan: GPIO33 LOW." else "Tombol dilepas: GPIO33 HIGH.")
+    }
+
+    @Synchronized fun runDemo() {
+        val result = checkCircuitInternal()
+        if (!result.passed) {
+            report(checkMessage(result))
+            return
+        }
+        simulationRunning = true
+        buttonPressed = false
+        updateOutputs()
+        dirty = true
+        report("SIMULASI AKTIF • sensor, OLED, servo, buzzer, LED, tombol dan GPIO memakai model NOVAL.")
+    }
+
+    private fun updateOutputs() {
+        val obstacle = distanceCm < 20
+        val alarm = obstacle || buttonPressed
+        ledActive = alarm && parts.any { it.kind == PartKind.LED && it.placed }
+        buzzerActive = alarm && parts.any { it.kind == PartKind.BUZZER && it.placed }
+        servoAngle = if (alarm) 90 else 0
+        oledLine1 = when {
+            buttonPressed -> "TOMBOL DITEKAN"
+            obstacle -> "HALANGAN!"
+            else -> "JALUR AMAN"
+        }
+        oledLine2 = if (buttonPressed) "GPIO33: LOW" else "Jarak: ${distanceCm} cm"
+        dirty = true
+    }
+
+    @Synchronized fun resetAll() {
         parts.forEach {
             it.x = it.trayX
             it.z = it.trayZ
@@ -295,44 +424,101 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
             it.onBreadboard = false
             it.rotation = 0
         }
+        wires.clear()
         selectedKind = null
+        wireMode = false
+        firstWireEndpoint = null
+        simulationRunning = false
+        buttonPressed = false
+        buzzerActive = false
+        ledActive = false
+        servoAngle = 0
+        oledLine1 = "NOVAL SIAP"
+        oledLine2 = "Jarak: ${distanceCm} cm"
+        saveState()
         dirty = true
-        report("Semua komponen kembali ke baki komponen.")
+        report("Semua posisi komponen dan kabel direset.")
     }
 
-    @Synchronized
-    fun orbit(dx: Float, dy: Float) {
+    @Synchronized fun undoWire() {
+        if (wires.isEmpty()) {
+            firstWireEndpoint = null
+            report("Belum ada kabel untuk dibatalkan.")
+            return
+        }
+        val removed = wires.removeAt(wires.lastIndex)
+        firstWireEndpoint = null
+        simulationRunning = false
+        saveState()
+        dirty = true
+        report("Kabel terakhir dihapus: ${removed.from} ↔ ${removed.to}.")
+    }
+
+    @Synchronized fun orbit(dx: Float, dy: Float) {
         yaw += dx * 0.008f
         pitch = (pitch + dy * 0.006f).coerceIn(0.34f, 1.38f)
     }
 
-    @Synchronized
-    fun zoom(factor: Float) {
-        if (factor > 0f) distance = (distance / factor).coerceIn(11.5f, 25f)
+    @Synchronized fun zoom(factor: Float) {
+        if (factor > 0f) distance = (distance / factor).coerceIn(9.5f, 25f)
     }
 
-    @Synchronized
-    fun placeAtScreen(screenX: Float, screenY: Float, width: Int, height: Int) {
-        val kind = selectedKind
-        if (kind == null) {
-            report("Pilih komponen pada baki terlebih dahulu.")
+    @Synchronized fun handleTapScreen(x: Float, y: Float, width: Int, height: Int) {
+        if (wireMode) {
+            val target = pickEndpoint(x, y, width, height)
+            if (target == null) {
+                report("Titik tidak terdeteksi. Perbesar papan dan ketuk pin/lubang lebih tepat.")
+                return
+            }
+            val first = firstWireEndpoint
+            if (first == null) {
+                firstWireEndpoint = target.id
+                dirty = true
+                report("Titik awal: ${target.label}. Sekarang ketuk titik tujuan.")
+            } else if (first == target.id) {
+                firstWireEndpoint = null
+                dirty = true
+                report("Pemilihan kabel dibatalkan.")
+            } else {
+                val uf = buildUnionFind()
+                if (uf.same(nodeForEndpoint(first), nodeForEndpoint(target.id))) {
+                    firstWireEndpoint = null
+                    dirty = true
+                    report("Kedua titik sudah satu strip listrik.")
+                } else if (wires.any {
+                    (it.from == first && it.to == target.id) || (it.to == first && it.from == target.id)
+                }) {
+                    firstWireEndpoint = null
+                    report("Kabel itu sudah terpasang.")
+                } else {
+                    wires.add(Wire3D(first, target.id))
+                    firstWireEndpoint = null
+                    simulationRunning = false
+                    saveState()
+                    dirty = true
+                    report("Jumper terpasang: ${prettyEndpoint(first)} ↔ ${target.label}.")
+                }
+            }
             return
         }
-        if (width <= 0 || height <= 0) return
+        if (selectedKind != null) placeAtScreen(x, y, width, height)
+    }
 
+    @Synchronized private fun placeAtScreen(screenX: Float, screenY: Float, width: Int, height: Int) {
+        val kind = selectedKind ?: return
+        if (width <= 0 || height <= 0) return
         val view = FloatArray(16)
         val projection = FloatArray(16)
-        val viewProjection = FloatArray(16)
+        val vp = FloatArray(16)
         val inverse = FloatArray(16)
         buildCamera(view, projection, width.toFloat() / height.toFloat())
-        Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
-        if (!Matrix.invertM(inverse, 0, viewProjection, 0)) {
-            report("Kamera belum siap. Coba ketuk lagi.")
+        Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
+        if (!Matrix.invertM(inverse, 0, vp, 0)) {
+            report("Kamera belum siap.")
             return
         }
-
-        val ndcX = (2f * screenX / width.toFloat()) - 1f
-        val ndcY = 1f - (2f * screenY / height.toFloat())
+        val ndcX = 2f * screenX / width - 1f
+        val ndcY = 1f - 2f * screenY / height
         val near = FloatArray(4)
         val far = FloatArray(4)
         Matrix.multiplyMV(near, 0, inverse, 0, floatArrayOf(ndcX, ndcY, -1f, 1f), 0)
@@ -347,9 +533,8 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
         val dx = fx - nx
         val dy = fy - ny
         val dz = fz - nz
-        val planeY = if (kind.needsBreadboard) 0.225f else 0.015f
         if (abs(dy) < 0.0001f) return
-        val t = (planeY - ny) / dy
+        val t = (0.225f - ny) / dy
         if (t < 0f) return
         var targetX = nx + dx * t
         var targetZ = nz + dz * t
@@ -359,43 +544,44 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
         val depthPart = if (item.rotation % 180 == 90) kind.width else kind.depth
 
         if (kind.needsBreadboard) {
-            val nearestColumn = ((targetX - holeStartX) / columnStep).roundToInt().coerceIn(0, 14)
-            targetX = holeStartX + nearestColumn * columnStep
-            targetZ = holeRows.minByOrNull { abs(it - targetZ) } ?: targetZ
-            if (abs(targetX) + widthPart / 2f > 3.05f || abs(targetZ) + depthPart / 2f > 1.93f) {
-                report("Tidak muat: kaki komponen harus berada di area lubang breadboard.")
+            val probe = ScenePart(kind, 0f, 0f, rotation = item.rotation)
+            val firstOffset = terminalPattern(probe).first()
+            val snappedX = nearestHoleX(targetX + firstOffset.second) ?: run {
+                report("Kaki pertama berada di luar kisi kolom.")
                 return
             }
-            if (targetZ in -0.32f..0.32f) {
-                report("Area tengah adalah celah pemisah. Pilih baris lubang A–E atau F–J.")
+            val snappedZ = nearestHoleZ(targetZ + firstOffset.third) ?: run {
+                report("Kaki pertama berada di luar kisi baris.")
+                return
+            }
+            targetX = snappedX - firstOffset.second
+            targetZ = snappedZ - firstOffset.third
+
+            val pins = terminalPattern(ScenePart(kind, targetX, targetZ, rotation = item.rotation))
+            if (pins.any { nearestHoleX(it.second) == null || nearestHoleZ(it.third) == null }) {
+                report("Tidak semua kaki sejajar dengan lubang breadboard pada orientasi ini.")
+                return
+            }
+            if (abs(targetX) + widthPart / 2f > 3.08f || abs(targetZ) + depthPart / 2f > 2.02f) {
+                report("Tapak komponen keluar dari batas breadboard.")
                 return
             }
         } else {
-            if (abs(targetX) > 7.8f || abs(targetZ) > 3.8f) {
-                report("Posisi berada di luar meja kerja.")
-                return
-            }
-            if (abs(targetX) < 3.55f && abs(targetZ) < 2.25f) {
-                report("SG90 berada di luar breadboard. Letakkan di ruang meja kosong.")
-                return
-            }
-            if (targetX > 3.55f) {
-                report("Jangan letakkan servo di atas baki komponen.")
-                return
-            }
-            if (targetX < -3.5f && abs(targetZ) < 1.0f) {
-                report("Area tersebut ditempati papan ESP32.")
+            if (abs(targetX) > 7.8f || abs(targetZ) > 3.8f ||
+                (abs(targetX) < 3.55f && abs(targetZ) < 2.25f) ||
+                targetX > 3.55f || (targetX < -3.5f && abs(targetZ) < 1.0f)) {
+                report("Pilih ruang meja kosong di luar ESP32, breadboard, dan baki komponen.")
                 return
             }
         }
 
-        val overlaps = parts.any { other ->
+        val overlap = parts.any { other ->
             other.kind != kind && other.placed &&
                 abs(other.x - targetX) < (widthPart + if (other.rotation % 180 == 90) other.kind.depth else other.kind.width) / 2f + 0.13f &&
                 abs(other.z - targetZ) < (depthPart + if (other.rotation % 180 == 90) other.kind.width else other.kind.depth) / 2f + 0.13f
         }
-        if (overlaps) {
-            report("Benturan terdeteksi. Lokasi menimpa komponen lain; pilih lubang yang lebih jauh.")
+        if (overlap) {
+            report("Benturan: tapak komponen menimpa komponen lain.")
             return
         }
 
@@ -404,14 +590,402 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
         item.placed = true
         item.onBreadboard = kind.needsBreadboard
         selectedKind = null
+        simulationRunning = false
+        saveState()
         dirty = true
-        report(kind.title + " terpasang. Jarak aman terhadap komponen lain terjaga.")
+        report("${kind.title} terpasang; seluruh kaki disnap ke kisi breadboard.")
     }
 
-    @Synchronized
-    private fun report(message: String) {
-        onStatus?.invoke(message)
+    private fun nearestHoleX(x: Float): Float? {
+        val col = ((x - holeStartX) / columnStep).roundToInt()
+        if (col !in 0..14) return null
+        val snap = holeStartX + col * columnStep
+        return if (abs(x - snap) <= 0.08f) snap else null
     }
+
+    private fun nearestHoleZ(z: Float): Float? {
+        val row = holeRows.minByOrNull { abs(it - z) } ?: return null
+        return if (abs(row - z) <= 0.08f) row else null
+    }
+
+    @Synchronized fun checkCircuit() {
+        val result = checkCircuitInternal()
+        report(checkMessage(result))
+    }
+
+    private fun checkMessage(result: Check3DResult): String = when {
+        result.passed -> "RANGKAIAN 3D LULUS • jalur wajib, resistor dan catu terpisah sesuai."
+        result.shorts.isNotEmpty() -> "BAHAYA: ${result.shorts.first()}."
+        result.resistorIssues.isNotEmpty() -> result.resistorIssues.first()
+        else -> "Jaringan belum lengkap: ${result.missing.take(3).joinToString("; ")}."
+    }
+
+    private fun checkCircuitInternal(): Check3DResult {
+        val uf = buildUnionFind()
+        val missing = mutableListOf<String>()
+        val issues = mutableListOf<String>()
+        val shorts = mutableListOf<String>()
+        fun same(a: String, b: String) = uf.same(nodeForEndpoint(a), nodeForEndpoint(b))
+        fun group(label: String, ids: List<String>) {
+            if (ids.drop(1).any { !same(ids[0], it) }) missing.add(label)
+        }
+
+        group("3V3 → OLED VCC + BUZZER VCC", listOf("esp-3V3", "oled-vcc", "buzz-vcc"))
+        group("GND bersama OLED/BUZZER/SENSOR/SERVO", listOf("esp-GND", "oled-gnd", "buzz-gnd", "sonar-gnd", "ext5-gnd", "servo-gnd"))
+        group("GPIO21 → OLED SDA", listOf("esp-GPIO21", "oled-sda"))
+        group("GPIO22 → OLED SCL", listOf("esp-GPIO22", "oled-scl"))
+        group("VIN/5V → HC-SR04 VCC", listOf("esp-VIN5V", "sonar-vcc"))
+        group("GPIO26 → sensor TRIG", listOf("esp-GPIO26", "sonar-trig"))
+        group("+5V eksternal → servo VCC", listOf("ext5-vcc", "servo-vcc"))
+        group("GPIO18 → servo SIGNAL", listOf("esp-GPIO18", "servo-sig"))
+        group("GPIO23 → buzzer IN", listOf("esp-GPIO23", "buzz-sig"))
+
+        val r1 = parts.first { it.kind == PartKind.R1 }
+        val r2 = parts.first { it.kind == PartKind.R2 }
+        if (!r1.placed) issues.add("Pasang R1 1 kΩ untuk pembagi ECHO.")
+        if (!r2.placed) issues.add("Pasang R2 1.5 kΩ untuk pembagi ECHO.")
+        if (!same("sonar-echo", "r1-a")) missing.add("ECHO → R1 kaki A")
+        if (!same("r1-b", "esp-GPIO34")) missing.add("R1 kaki B → GPIO34")
+        if (!same("r1-b", "r2-a")) missing.add("Titik tengah R1/R2")
+        if (!same("r2-b", "esp-GND")) missing.add("R2 kaki B → GND")
+        if (same("r1-a", "r1-b")) issues.add("R1 tersingkat: kedua kaki berada pada satu jaringan.")
+        if (same("r2-a", "r2-b")) issues.add("R2 tersingkat: kedua kaki berada pada satu jaringan.")
+
+        val ledRequested = parts.any { it.kind == PartKind.LED && it.placed } ||
+            parts.any { it.kind == PartKind.R3 && it.placed } ||
+            wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
+        val npnRequested = parts.any { it.kind == PartKind.NPN && it.placed } ||
+            parts.any { it.kind == PartKind.R4 && it.placed } ||
+            wires.any { it.from.startsWith("npn-") || it.to.startsWith("npn-") }
+
+        if (ledRequested) {
+            if (parts.none { it.kind == PartKind.LED && it.placed }) issues.add("Pasang LED 5 mm.")
+            if (parts.none { it.kind == PartKind.R3 && it.placed }) issues.add("Pasang R3 1 kΩ pembatas arus LED.")
+            if (!same("ext5-vcc", "r3-a")) missing.add("+5V → R3 kaki A")
+            if (!same("r3-b", "led-anode")) missing.add("R3 kaki B → LED anoda")
+            if (same("r3-a", "r3-b")) issues.add("R3 tersingkat: kedua kaki berada pada satu jaringan.")
+            if (npnRequested) {
+                if (parts.none { it.kind == PartKind.NPN && it.placed }) issues.add("Pasang transistor NPN 2N2222.")
+                if (parts.none { it.kind == PartKind.R4 && it.placed }) issues.add("Pasang R4 1 kΩ untuk basis NPN.")
+                if (!same("esp-GPIO27", "r4-a")) missing.add("GPIO27 → R4 kaki A")
+                if (!same("r4-b", "npn-base")) missing.add("R4 kaki B → NPN basis")
+                if (!same("npn-collector", "led-cathode")) missing.add("NPN kolektor → LED katoda")
+                if (!same("npn-emitter", "esp-GND")) missing.add("NPN emitor → GND")
+                if (same("r4-a", "r4-b")) issues.add("R4 tersingkat: kedua kaki berada pada satu jaringan.")
+            } else {
+                if (!same("esp-GPIO25", "r3-a")) missing.add("GPIO25 → R3 kaki A (LED langsung)")
+                if (!same("led-cathode", "esp-GND")) missing.add("LED katoda → GND")
+            }
+        }
+
+        val buttonRequested = parts.any { it.kind == PartKind.BUTTON && it.placed } ||
+            wires.any { it.from.startsWith("btn-") || it.to.startsWith("btn-") }
+        if (buttonRequested) {
+            if (parts.none { it.kind == PartKind.BUTTON && it.placed }) issues.add("Pasang tombol tactile 4 kaki.")
+            val gpioA = same("esp-GPIO33", "btn-a1") || same("esp-GPIO33", "btn-a2")
+            val gpioB = same("esp-GPIO33", "btn-b1") || same("esp-GPIO33", "btn-b2")
+            val gndA = same("esp-GND", "btn-a1") || same("esp-GND", "btn-a2")
+            val gndB = same("esp-GND", "btn-b1") || same("esp-GND", "btn-b2")
+            if (!(gpioA && gndB) && !(gpioB && gndA)) missing.add("Tombol: satu sisi GPIO33, sisi lawan GND")
+        }
+
+        if (same("esp-3V3", "esp-GND")) shorts.add("3V3 tersambung langsung ke GND")
+        if (same("ext5-vcc", "esp-GND")) shorts.add("+5V tersambung langsung ke GND")
+        if (same("esp-VIN5V", "esp-GND")) shorts.add("VIN/5V tersambung langsung ke GND")
+        return Check3DResult(missing.distinct(), issues.distinct(), shorts.distinct())
+    }
+
+    private fun buildUnionFind(): CircuitUnionFind {
+        val uf = CircuitUnionFind()
+        wires.forEach { uf.union(nodeForEndpoint(it.from), nodeForEndpoint(it.to)) }
+        if (parts.any { it.kind == PartKind.BUTTON && it.placed }) {
+            uf.union(nodeForEndpoint("btn-a1"), nodeForEndpoint("btn-a2"))
+            uf.union(nodeForEndpoint("btn-b1"), nodeForEndpoint("btn-b2"))
+            if (buttonPressed) uf.union(nodeForEndpoint("btn-a1"), nodeForEndpoint("btn-b1"))
+        }
+        return uf
+    }
+
+    private fun nodeForEndpoint(id: String): String {
+        breadboardNode(id)?.let { return it }
+        val endpoint = componentEndpoint(id)
+        if (endpoint != null) {
+            val owner = parts.firstOrNull { part -> terminalPattern(part).any { it.first == id } }
+            if (owner != null && owner.placed && owner.onBreadboard) {
+                breadboardNodeAtWorld(endpoint.point.x, endpoint.point.z)?.let { return it }
+            }
+        }
+        return id
+    }
+
+    private fun breadboardNode(id: String): String? {
+        if (id.startsWith("bb-hole-")) {
+            val p = id.split("-")
+            if (p.size != 4) return null
+            val row = p[2].uppercase()
+            val col = p[3].toIntOrNull() ?: return null
+            if (col !in 1..15 || row !in rowNames) return null
+            return if (row in listOf("A", "B", "C", "D", "E")) "strip-upper-$col" else "strip-lower-$col"
+        }
+        if (id.startsWith("bb-rail-")) {
+            val p = id.split("-")
+            if (p.size != 5) return null
+            val col = p[4].toIntOrNull() ?: return null
+            if (col !in 1..15) return null
+            return "rail-${p[2]}-${p[3]}-${if (col <= 7) 1 else 2}"
+        }
+        return null
+    }
+
+    private fun breadboardNodeAtWorld(x: Float, z: Float): String? {
+        val col = ((x - holeStartX) / columnStep).roundToInt() + 1
+        if (col !in 1..15 || abs(x - (holeStartX + (col - 1) * columnStep)) > 0.08f) return null
+        val row = holeRows.indices.minByOrNull { abs(holeRows[it] - z) } ?: return null
+        if (abs(holeRows[row] - z) > 0.08f) return null
+        return if (row < 5) "strip-upper-$col" else "strip-lower-$col"
+    }
+
+    private fun baseTerminalPattern(kind: PartKind): List<Triple<String, Float, Float>> {
+        val p = columnStep
+        return when (kind) {
+            PartKind.OLED -> listOf(
+                Triple("oled-vcc", -1.5f * p, 0.27f), Triple("oled-gnd", -0.5f * p, 0.27f),
+                Triple("oled-sda", 0.5f * p, 0.27f), Triple("oled-scl", 1.5f * p, 0.27f)
+            )
+            PartKind.HC_SR04 -> listOf(
+                Triple("sonar-vcc", -1.5f * p, 0.27f), Triple("sonar-trig", -0.5f * p, 0.27f),
+                Triple("sonar-echo", 0.5f * p, 0.27f), Triple("sonar-gnd", 1.5f * p, 0.27f)
+            )
+            PartKind.BUZZER -> listOf(
+                Triple("buzz-vcc", -p, 0.27f), Triple("buzz-gnd", 0f, 0.27f), Triple("buzz-sig", p, 0.27f)
+            )
+            PartKind.POWER -> listOf(Triple("ext5-vcc", -p, 0.27f), Triple("ext5-gnd", p, 0.27f))
+            PartKind.SERVO -> listOf(
+                Triple("servo-gnd", -0.38f, 0.85f), Triple("servo-vcc", 0f, 0.85f), Triple("servo-sig", 0.38f, 0.85f)
+            )
+            PartKind.LED -> listOf(Triple("led-anode", -0.5f * p, 0f), Triple("led-cathode", 0.5f * p, 0f))
+            PartKind.NPN -> listOf(
+                Triple("npn-base", -p, 0.18f), Triple("npn-collector", 0f, 0.18f), Triple("npn-emitter", p, 0.18f)
+            )
+            PartKind.BUTTON -> listOf(
+                Triple("btn-a1", -0.5f * p, -0.28f), Triple("btn-a2", 0.5f * p, -0.28f),
+                Triple("btn-b1", -0.5f * p, 0.28f), Triple("btn-b2", 0.5f * p, 0.28f)
+            )
+            PartKind.R1 -> listOf(Triple("r1-a", -1.5f * p, 0f), Triple("r1-b", 1.5f * p, 0f))
+            PartKind.R2 -> listOf(Triple("r2-a", -1.5f * p, 0f), Triple("r2-b", 1.5f * p, 0f))
+            PartKind.R3 -> listOf(Triple("r3-a", -1.5f * p, 0f), Triple("r3-b", 1.5f * p, 0f))
+            PartKind.R4 -> listOf(Triple("r4-a", -1.5f * p, 0f), Triple("r4-b", 1.5f * p, 0f))
+        }
+    }
+
+    private fun terminalPattern(part: ScenePart): List<Triple<String, Float, Float>> =
+        baseTerminalPattern(part.kind).map { (id, dx, dz) ->
+            val ox = if (part.rotation % 180 == 90) -dz else dx
+            val oz = if (part.rotation % 180 == 90) dx else dz
+            Triple(id, part.x + ox, part.z + oz)
+        }
+
+    private fun componentEndpoint(id: String): Endpoint3D? {
+        val owner = parts.firstOrNull { p -> p.placed && terminalPattern(p).any { it.first == id } } ?: return null
+        val def = terminalPattern(owner).first { it.first == id }
+        val y = when (owner.kind) {
+            PartKind.SERVO -> 0.22f
+            PartKind.NPN, PartKind.BUTTON, PartKind.LED -> 0.25f
+            PartKind.R1, PartKind.R2, PartKind.R3, PartKind.R4 -> 0.26f
+            else -> 0.275f
+        }
+        return Endpoint3D(id, prettyEndpoint(id), Point3D(def.second, y, def.third), 5)
+    }
+
+    private fun endpointCatalog(includeHoles: Boolean): List<Endpoint3D> {
+        val out = mutableListOf<Endpoint3D>()
+        val left = listOf("EN", "GPIO39", "GPIO36", "GPIO34", "GPIO35", "GPIO32", "GPIO33", "GPIO25",
+            "GPIO26", "GPIO27", "GPIO14", "GPIO12", "GPIO13", "GND", "VIN5V")
+        val right = listOf("GPIO23", "GPIO22", "GPIO1", "GPIO3", "GPIO21", "GPIO19", "GPIO18", "GPIO5",
+            "GPIO17", "GPIO16", "GPIO4", "GPIO2", "GPIO15", "GND2", "3V3")
+        for (i in 0..14) {
+            val x = espX - 2.24f + i * columnStep
+            out.add(Endpoint3D("esp-${left[i]}", left[i], Point3D(x, 0.405f, -0.57f), 4))
+            out.add(Endpoint3D("esp-${right[i]}", right[i], Point3D(x, 0.405f, 0.57f), 4))
+        }
+        parts.filter { it.placed }.forEach { part ->
+            terminalPattern(part).forEach { (id, x, z) ->
+                val y = when (part.kind) {
+                    PartKind.SERVO -> 0.22f
+                    PartKind.NPN, PartKind.BUTTON, PartKind.LED -> 0.25f
+                    PartKind.R1, PartKind.R2, PartKind.R3, PartKind.R4 -> 0.26f
+                    else -> 0.275f
+                }
+                out.add(Endpoint3D(id, prettyEndpoint(id), Point3D(x, y, z), 5))
+            }
+        }
+        if (includeHoles) {
+            for (col in 1..15) {
+                val x = holeStartX + (col - 1) * columnStep
+                for (row in rowNames.indices) {
+                    val id = "bb-hole-${rowNames[row]}-$col"
+                    out.add(Endpoint3D(id, "Lubang ${rowNames[row]}$col", Point3D(x, 0.27f, holeRows[row]), 1))
+                }
+                listOf(
+                    Triple("top", "plus", -1.91f), Triple("top", "minus", -1.70f),
+                    Triple("bottom", "plus", 1.70f), Triple("bottom", "minus", 1.91f)
+                ).forEach { (section, polarity, z) ->
+                    val id = "bb-rail-$section-$polarity-$col"
+                    out.add(Endpoint3D(id, "Rail $section $polarity $col", Point3D(x, 0.27f, z), 1))
+                }
+            }
+        }
+        return out
+    }
+
+    private fun pickEndpoint(x: Float, y: Float, width: Int, height: Int): Endpoint3D? {
+        if (width <= 0 || height <= 0) return null
+        val view = FloatArray(16)
+        val projection = FloatArray(16)
+        val vp = FloatArray(16)
+        buildCamera(view, projection, width.toFloat() / height.toFloat())
+        Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
+        var best: Endpoint3D? = null
+        var bestDistance = 18f * 18f
+        endpointCatalog(true).forEach { ep ->
+            val clip = FloatArray(4)
+            Matrix.multiplyMV(clip, 0, vp, 0, floatArrayOf(ep.point.x, ep.point.y, ep.point.z, 1f), 0)
+            if (clip[3] <= 0.001f) return@forEach
+            val sx = (clip[0] / clip[3] + 1f) * 0.5f * width
+            val sy = (1f - clip[1] / clip[3]) * 0.5f * height
+            val dx = sx - x
+            val dy = sy - y
+            val d = dx * dx + dy * dy
+            if (d < bestDistance || (abs(d - bestDistance) < 0.01f && ep.priority > (best?.priority ?: 0))) {
+                bestDistance = d
+                best = ep
+            }
+        }
+        return best
+    }
+
+    private fun endpointWorld(id: String): Point3D? {
+        endpointCatalog(true).firstOrNull { it.id == id }?.let { return it.point }
+        if (id.startsWith("bb-hole-")) {
+            val p = id.split("-")
+            val row = rowNames.indexOf(p.getOrNull(2))
+            val col = p.getOrNull(3)?.toIntOrNull() ?: return null
+            if (row !in holeRows.indices || col !in 1..15) return null
+            return Point3D(holeStartX + (col - 1) * columnStep, 0.27f, holeRows[row])
+        }
+        if (id.startsWith("bb-rail-")) {
+            val p = id.split("-")
+            val col = p.getOrNull(4)?.toIntOrNull() ?: return null
+            if (col !in 1..15) return null
+            val z = when ("${p.getOrNull(2)}-${p.getOrNull(3)}") {
+                "top-plus" -> -1.91f
+                "top-minus" -> -1.70f
+                "bottom-plus" -> 1.70f
+                "bottom-minus" -> 1.91f
+                else -> return null
+            }
+            return Point3D(holeStartX + (col - 1) * columnStep, 0.27f, z)
+        }
+        return null
+    }
+
+    private fun prettyEndpoint(id: String): String = when {
+        id.startsWith("esp-") -> id.removePrefix("esp-")
+        id.startsWith("bb-hole-") -> "Lubang " + id.removePrefix("bb-hole-").replace("-", "")
+        id.startsWith("bb-rail-") -> "Rail " + id.removePrefix("bb-rail-").replace("-", " ")
+        else -> id.uppercase().replace("-", " ")
+    }
+
+    private fun wireColor(wire: Wire3D): Int {
+        val t = (wire.from + " " + wire.to).lowercase()
+        return when {
+            t.contains("gnd") || t.contains("minus") -> Color.rgb(68, 132, 192)
+            t.contains("vcc") || t.contains("3v3") || t.contains("vin5v") || t.contains("plus") || t.contains("ext5") ->
+                Color.rgb(219, 72, 68)
+            t.contains("echo") -> Color.rgb(235, 151, 76)
+            t.contains("servo") -> Color.rgb(186, 133, 230)
+            t.contains("led") || t.contains("npn") -> Color.rgb(242, 188, 65)
+            else -> Color.rgb(54, 190, 231)
+        }
+    }
+
+    private fun addCableMesh(m: SceneMeshBuilder) {
+        wires.forEach { wire ->
+            val a = endpointWorld(wire.from) ?: return@forEach
+            val b = endpointWorld(wire.to) ?: return@forEach
+            val lift = max(0.42f, max(a.y, b.y) + 0.32f)
+            var previous = a
+            for (i in 1..8) {
+                val t = i / 8f
+                val arch = 4f * (lift - max(a.y, b.y)) * t * (1f - t)
+                val next = Point3D(
+                    a.x + (b.x - a.x) * t,
+                    a.y + (b.y - a.y) * t + arch,
+                    a.z + (b.z - a.z) * t
+                )
+                m.rod(previous.x, previous.y, previous.z, next.x, next.y, next.z, 0.026f, wireColor(wire), 8)
+                previous = next
+            }
+        }
+    }
+
+    private fun addTerminalMarkers(m: SceneMeshBuilder) {
+        endpointCatalog(false).forEach { ep ->
+            val selected = ep.id == firstWireEndpoint
+            val radius = if (selected) 0.09f else if (wireMode) 0.064f else 0.046f
+            val color = if (selected) Color.rgb(255, 213, 85)
+                else if (ep.id.startsWith("esp-")) Color.rgb(222, 177, 91)
+                else if (ep.id.contains("gnd")) Color.rgb(90, 133, 181)
+                else if (ep.id.contains("vcc") || ep.id.contains("5v")) Color.rgb(214, 87, 78)
+                else Color.rgb(70, 198, 224)
+            m.cylinder(ep.point.x, ep.point.y - 0.025f, ep.point.z, radius, 0.045f, 10, color)
+        }
+        if (wireMode) {
+            for (col in 1..15) {
+                val x = holeStartX + (col - 1) * columnStep
+                holeRows.forEach { z -> m.cylinder(x, 0.265f, z, 0.052f, 0.012f, 8, Color.rgb(94, 155, 171)) }
+            }
+        }
+    }
+
+    @Synchronized fun saveState() {
+        val ps = JSONArray()
+        parts.forEach {
+            ps.put(JSONObject().put("kind", it.kind.name).put("x", it.x).put("z", it.z)
+                .put("placed", it.placed).put("rotation", it.rotation))
+        }
+        val ws = JSONArray()
+        wires.forEach { ws.put(JSONObject().put("from", it.from).put("to", it.to)) }
+        preferences.edit().putString("parts", ps.toString()).putString("wires", ws.toString()).apply()
+    }
+
+    private fun loadState() {
+        try {
+            val ps = JSONArray(preferences.getString("parts", "[]") ?: "[]")
+            for (i in 0 until ps.length()) {
+                val j = ps.optJSONObject(i) ?: continue
+                val kind = runCatching { PartKind.valueOf(j.optString("kind")) }.getOrNull() ?: continue
+                val part = parts.firstOrNull { it.kind == kind } ?: continue
+                part.x = j.optDouble("x", part.trayX.toDouble()).toFloat()
+                part.z = j.optDouble("z", part.trayZ.toDouble()).toFloat()
+                part.placed = j.optBoolean("placed", false)
+                part.onBreadboard = part.placed && kind.needsBreadboard
+                part.rotation = j.optInt("rotation", 0) % 180
+            }
+            val ws = JSONArray(preferences.getString("wires", "[]") ?: "[]")
+            for (i in 0 until ws.length()) {
+                val j = ws.optJSONObject(i) ?: continue
+                val from = j.optString("from")
+                val to = j.optString("to")
+                if (from.isNotBlank() && to.isNotBlank()) wires.add(Wire3D(from, to))
+            }
+        } catch (_: Exception) {
+            parts.forEach { it.placed = false; it.onBreadboard = false }
+            wires.clear()
+        }
+    }
+
+    private fun report(message: String) { onStatus?.invoke(message) }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0.035f, 0.065f, 0.105f, 1f)
@@ -513,6 +1087,8 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
             addPart(builder, part)
             if (selectedKind == part.kind) addSelectionOutline(builder, part)
         }
+        addCableMesh(builder)
+        addTerminalMarkers(builder)
         val data = builder.toFloatArray()
         vertexBuffer = ByteBuffer.allocateDirect(data.size * 4)
             .order(ByteOrder.nativeOrder())
@@ -541,7 +1117,8 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
         for (i in railZ.indices) {
             val positive = i % 2 == 0
             val railColor = if (positive) Color.rgb(198, 62, 61) else Color.rgb(57, 113, 162)
-            m.box(0f, 0.253f, railZ[i], 5.95f, 0.009f, 0.025f, railColor)
+            m.box(-1.28f, 0.253f, railZ[i], 1.92f, 0.009f, 0.025f, railColor)
+            m.box(1.12f, 0.253f, railZ[i], 2.24f, 0.009f, 0.025f, railColor)
             for (col in 0..14) {
                 val x = holeStartX + col * columnStep
                 m.cylinder(x, 0.258f, railZ[i], 0.055f, 0.012f, 8, Color.rgb(73, 83, 85))
@@ -567,10 +1144,10 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
     }
 
     private fun addEsp32(m: SceneMeshBuilder) {
-        val x = -5.25f
+        val x = espX
         val z = 0f
-        m.box(x, 0.11f, z, 2.72f, 0.15f, 1.48f, Color.rgb(20, 105, 78))
-        m.box(x, 0.191f, z, 2.60f, 0.018f, 1.36f, Color.rgb(23, 119, 88))
+        m.box(x, 0.11f, z, 5.05f, 0.15f, 1.48f, Color.rgb(20, 105, 78))
+        m.box(x, 0.191f, z, 4.93f, 0.018f, 1.36f, Color.rgb(23, 119, 88))
 
         // ESP-WROOM shield
         m.box(x, 0.245f, z - 0.04f, 1.23f, 0.12f, 0.94f, Color.rgb(150, 160, 161))
@@ -579,7 +1156,7 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
 
         // Thirty header pins, fifteen on each side
         for (i in 0..14) {
-            val px = x - 1.02f + i * 0.145f
+            val px = x - 2.24f + i * columnStep
             for (side in listOf(-0.57f, 0.57f)) {
                 m.box(px, 0.205f, z + side, 0.075f, 0.06f, 0.075f, Color.rgb(32, 39, 43))
                 m.cylinder(px, 0.245f, z + side, 0.026f, 0.16f, 7, Color.rgb(204, 174, 105))
@@ -587,10 +1164,10 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
         }
 
         // USB connector, reset / boot switches and status LED
-        m.box(x, 0.17f, z + 0.75f, 0.62f, 0.22f, 0.18f, Color.rgb(174, 184, 187))
-        m.box(x, 0.18f, z + 0.85f, 0.40f, 0.12f, 0.08f, Color.rgb(47, 58, 65))
-        m.box(x - 0.93f, 0.22f, z + 0.74f, 0.20f, 0.09f, 0.16f, Color.rgb(45, 54, 60))
-        m.box(x + 0.93f, 0.22f, z + 0.74f, 0.20f, 0.09f, 0.16f, Color.rgb(45, 54, 60))
+        m.box(x + 2.12f, 0.17f, z + 0.75f, 0.62f, 0.22f, 0.18f, Color.rgb(174, 184, 187))
+        m.box(x + 2.12f, 0.18f, z + 0.85f, 0.40f, 0.12f, 0.08f, Color.rgb(47, 58, 65))
+        m.box(x + 1.25f, 0.22f, z + 0.74f, 0.20f, 0.09f, 0.16f, Color.rgb(45, 54, 60))
+        m.box(x + 1.65f, 0.22f, z + 0.74f, 0.20f, 0.09f, 0.16f, Color.rgb(45, 54, 60))
         m.cylinder(x + 0.82f, 0.25f, z - 0.73f, 0.065f, 0.035f, 10, Color.rgb(64, 189, 120))
         for (i in 0..3) {
             m.box(x - 0.40f + i * 0.27f, 0.205f, z - 0.75f, 0.11f, 0.025f, 0.05f, Color.rgb(194, 164, 91))
@@ -601,11 +1178,12 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
         val kind = part.kind
         val x = part.x
         val z = part.z
-        val width = if (part.rotation % 180 == 90) kind.depth else kind.width
-        val depth = if (part.rotation % 180 == 90) kind.width else kind.depth
+        val width = kind.width
+        val depth = kind.depth
         val surface = if (part.onBreadboard) 0.235f else 0.12f
         val bodyY = surface + 0.075f
         val board = kind.boardColor
+        m.beginTransform(x, z, part.rotation)
 
         when (kind) {
             PartKind.OLED, PartKind.HC_SR04, PartKind.BUZZER, PartKind.POWER -> {
@@ -614,8 +1192,19 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
                 when (kind) {
                     PartKind.OLED -> {
                         m.box(x, bodyY + 0.13f, z - 0.02f, width * 0.72f, 0.12f, depth * 0.65f, Color.rgb(6, 20, 29))
-                        m.box(x, bodyY + 0.194f, z - 0.02f, width * 0.65f, 0.012f, depth * 0.56f, Color.rgb(21, 122, 133))
-                        m.box(x, bodyY + 0.205f, z - 0.02f, width * 0.56f, 0.006f, 0.035f, Color.rgb(78, 225, 216))
+                        m.box(x, bodyY + 0.194f, z - 0.02f, width * 0.65f, 0.012f, depth * 0.56f,
+                            if (simulationRunning) Color.rgb(19, 156, 166) else Color.rgb(21, 122, 133))
+                        m.box(x, bodyY + 0.205f, z - 0.02f, width * 0.56f, 0.006f, 0.035f,
+                            if (simulationRunning) Color.rgb(111, 255, 235) else Color.rgb(78, 225, 216))
+                        if (simulationRunning) {
+                            for (row in 0..3) for (col in 0..9) {
+                                if ((row * 7 + col * 3) % 4 != 0) {
+                                    m.box(x - 0.34f + col * 0.075f, bodyY + 0.216f,
+                                        z - 0.20f + row * 0.12f, 0.035f, 0.004f, 0.018f,
+                                        Color.rgb(78, 228, 220))
+                                }
+                            }
+                        }
                     }
                     PartKind.HC_SR04 -> {
                         for (side in listOf(-0.49f, 0.49f)) {
@@ -628,7 +1217,8 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
                     PartKind.BUZZER -> {
                         m.cylinder(x, bodyY + 0.10f, z, min(width, depth) * 0.34f, 0.28f, 22, Color.rgb(31, 37, 40))
                         m.cylinder(x, bodyY + 0.245f, z, min(width, depth) * 0.26f, 0.018f, 22, Color.rgb(13, 20, 24))
-                        m.cylinder(x + width * 0.34f, bodyY + 0.09f, z - depth * 0.31f, 0.045f, 0.07f, 10, Color.rgb(210, 59, 53))
+                        m.cylinder(x + width * 0.34f, bodyY + 0.09f, z - depth * 0.31f, 0.045f, 0.07f, 10,
+                            if (buzzerActive) Color.rgb(255, 74, 63) else Color.rgb(210, 59, 53))
                     }
                     PartKind.POWER -> {
                         m.box(x - width * 0.31f, bodyY + 0.13f, z, 0.22f, 0.22f, depth * 0.72f, Color.rgb(207, 165, 78))
@@ -644,7 +1234,11 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
                 m.box(x - width * 0.42f, bodyY - 0.02f, z, width * 0.22f, 0.08f, depth * 0.62f, Color.rgb(43, 106, 170))
                 m.box(x + width * 0.42f, bodyY - 0.02f, z, width * 0.22f, 0.08f, depth * 0.62f, Color.rgb(43, 106, 170))
                 m.cylinder(x, bodyY + 0.34f, z, 0.24f, 0.06f, 18, Color.rgb(228, 231, 220))
-                m.box(x, bodyY + 0.39f, z, 0.78f, 0.035f, 0.15f, Color.rgb(239, 239, 225))
+                val servoRad = Math.toRadians(servoAngle.toDouble())
+                val hornX = cos(servoRad).toFloat() * 0.39f
+                val hornZ = sin(servoRad).toFloat() * 0.39f
+                m.rod(x - hornX, bodyY + 0.41f, z - hornZ, x + hornX, bodyY + 0.41f, z + hornZ,
+                    0.065f, Color.rgb(239, 239, 225), 12)
                 for (side in listOf(-0.34f, 0.34f)) {
                     m.cylinder(x + side, bodyY + 0.02f, z, 0.075f, 0.018f, 12, Color.rgb(22, 31, 39))
                 }
@@ -653,27 +1247,30 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
                 m.rod(x + 0.38f, surface + 0.02f, z + 0.45f, x + 0.38f, surface + 0.06f, z + 0.85f, 0.035f, Color.rgb(222, 135, 49))
             }
             PartKind.LED -> {
-                addTwoLeads(m, x, z, surface, 0.15f)
-                m.cylinder(x, surface + 0.23f, z, 0.17f, 0.34f, 18, Color.rgb(199, 57, 53))
-                m.cylinder(x, surface + 0.40f, z, 0.14f, 0.025f, 18, Color.rgb(238, 112, 92))
+                addTwoLeads(m, x, z, surface, columnStep)
+                m.cylinder(x, surface + 0.23f, z, 0.17f, 0.34f, 18,
+                    if (ledActive) Color.rgb(255, 223, 82) else Color.rgb(164, 48, 47))
+                m.cylinder(x, surface + 0.40f, z, 0.14f, 0.025f, 18,
+                    if (ledActive) Color.rgb(255, 249, 184) else Color.rgb(204, 83, 70))
             }
             PartKind.NPN -> {
                 for (i in -1..1) {
-                    val px = x + i * 0.16f
+                    val px = x + i * columnStep
                     m.rod(px, surface + 0.01f, z + 0.18f, px, surface + 0.17f, z + 0.18f, 0.025f, Color.rgb(203, 174, 111))
                 }
                 m.cylinder(x, surface + 0.29f, z, 0.22f, 0.38f, 18, Color.rgb(35, 38, 42))
                 m.box(x, surface + 0.40f, z + 0.10f, 0.28f, 0.12f, 0.11f, Color.rgb(29, 32, 36))
             }
             PartKind.BUTTON -> {
-                for (sideX in listOf(-0.24f, 0.24f)) {
-                    for (sideZ in listOf(-0.24f, 0.24f)) {
+                for (sideX in listOf(-0.5f * columnStep, 0.5f * columnStep)) {
+                    for (sideZ in listOf(-0.28f, 0.28f)) {
                         m.rod(x + sideX, surface + 0.01f, z + sideZ, x + sideX, surface + 0.15f, z + sideZ, 0.026f, Color.rgb(205, 174, 111))
                     }
                 }
-                m.box(x, surface + 0.20f, z, 0.63f, 0.22f, 0.63f, Color.rgb(176, 184, 186))
-                m.box(x, surface + 0.335f, z, 0.38f, 0.10f, 0.38f, Color.rgb(35, 42, 47))
-                m.box(x, surface + 0.39f, z, 0.25f, 0.04f, 0.25f, Color.rgb(51, 59, 63))
+                m.box(x, surface + 0.20f, z, 0.63f, 0.22f, 0.63f,
+                    if (buttonPressed) Color.rgb(111, 132, 142) else Color.rgb(176, 184, 186))
+                m.box(x, surface + (if (buttonPressed) 0.30f else 0.335f), z, 0.38f, 0.10f, 0.38f, Color.rgb(35, 42, 47))
+                m.box(x, surface + (if (buttonPressed) 0.35f else 0.39f), z, 0.25f, 0.04f, 0.25f, Color.rgb(51, 59, 63))
             }
             PartKind.R1, PartKind.R2, PartKind.R3, PartKind.R4 -> {
                 val bodyStart = x - 0.22f
@@ -683,16 +1280,17 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
                     m.rod(x + offset, surface + 0.095f, z, x + offset, surface + 0.305f, z, 0.018f,
                         if (offset < 0f) Color.rgb(111, 72, 43) else if (offset < 0.05f) Color.rgb(182, 70, 46) else Color.rgb(198, 151, 52))
                 }
-                m.rod(x - 0.56f, surface + 0.055f, z, bodyStart, surface + 0.20f, z, 0.022f, Color.rgb(189, 190, 180))
-                m.rod(bodyEnd, surface + 0.20f, z, x + 0.56f, surface + 0.055f, z, 0.022f, Color.rgb(189, 190, 180))
+                m.rod(x - 1.5f * columnStep, surface + 0.055f, z, bodyStart, surface + 0.20f, z, 0.022f, Color.rgb(189, 190, 180))
+                m.rod(bodyEnd, surface + 0.20f, z, x + 1.5f * columnStep, surface + 0.055f, z, 0.022f, Color.rgb(189, 190, 180))
             }
         }
 
         if (kind != PartKind.LED && kind != PartKind.NPN && kind != PartKind.BUTTON &&
             kind != PartKind.SERVO && kind != PartKind.R1 && kind != PartKind.R2 &&
             kind != PartKind.R3 && kind != PartKind.R4) {
-            addBoardLeads(m, x, z, surface, width)
+            addBoardLeads(m, part, surface)
         }
+        m.endTransform()
     }
 
     private fun addTwoLeads(m: SceneMeshBuilder, x: Float, z: Float, surface: Float, spacing: Float) {
@@ -702,28 +1300,31 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
         }
     }
 
-    private fun addBoardLeads(m: SceneMeshBuilder, x: Float, z: Float, surface: Float, width: Float) {
-        val offsets = when {
-            width > 1.7f -> listOf(-0.48f, -0.16f, 0.16f, 0.48f)
-            width > 1.2f -> listOf(-0.36f, -0.12f, 0.12f, 0.36f)
-            else -> listOf(-0.30f, 0f, 0.30f)
+    private fun addBoardLeads(m: SceneMeshBuilder, part: ScenePart, surface: Float) {
+        val offsets = when (part.kind) {
+            PartKind.OLED, PartKind.HC_SR04 -> listOf(-1.5f, -0.5f, 0.5f, 1.5f).map { it * columnStep }
+            PartKind.BUZZER -> listOf(-1f, 0f, 1f).map { it * columnStep }
+            PartKind.POWER -> listOf(-1f, 1f).map { it * columnStep }
+            else -> listOf(-1f, 0f, 1f).map { it * columnStep }
         }
         offsets.forEachIndexed { index, offset ->
-            val px = x + offset
-            m.rod(px, surface - 0.09f, z + 0.27f, px, surface + 0.04f, z + 0.27f, 0.022f,
+            val px = part.x + offset
+            m.rod(px, surface - 0.09f, part.z + 0.27f, px, surface + 0.04f, part.z + 0.27f, 0.022f,
                 if (index == 0) Color.rgb(202, 174, 104) else Color.rgb(185, 190, 180))
         }
     }
 
     private fun addSelectionOutline(m: SceneMeshBuilder, part: ScenePart) {
-        val width = if (part.rotation % 180 == 90) part.kind.depth else part.kind.width
-        val depth = if (part.rotation % 180 == 90) part.kind.width else part.kind.depth
+        val width = part.kind.width
+        val depth = part.kind.depth
         val y = if (part.onBreadboard) 0.58f else 0.52f
         val color = Color.rgb(248, 194, 76)
+        m.beginTransform(part.x, part.z, part.rotation)
         m.box(part.x, y, part.z - depth / 2f, width + 0.10f, 0.025f, 0.025f, color)
         m.box(part.x, y, part.z + depth / 2f, width + 0.10f, 0.025f, 0.025f, color)
         m.box(part.x - width / 2f, y, part.z, 0.025f, 0.025f, depth + 0.10f, color)
         m.box(part.x + width / 2f, y, part.z, 0.025f, 0.025f, depth + 0.10f, color)
+        m.endTransform()
     }
 
     private fun defaultParts(): MutableList<ScenePart> = mutableListOf(
@@ -776,17 +1377,38 @@ private class Noval3DRenderer : GLSurfaceView.Renderer {
 }
 
 private class SceneMeshBuilder {
-    private val vertices = ArrayList<Float>(90000)
-
+    private val vertices = ArrayList<Float>(140000)
+    private var transformActive = false
+    private var originX = 0f
+    private var originZ = 0f
+    private var rotation = 0
     fun toFloatArray(): FloatArray = vertices.toFloatArray()
-
+    fun beginTransform(x: Float, z: Float, degrees: Int) {
+        transformActive = true
+        originX = x
+        originZ = z
+        rotation = degrees % 180
+    }
+    fun endTransform() {
+        transformActive = false
+        rotation = 0
+    }
+    private fun transformPoint(x: Float, z: Float): Pair<Float, Float> {
+        if (!transformActive || rotation == 0) return Pair(x, z)
+        return Pair(originX - (z - originZ), originZ + (x - originX))
+    }
     fun box(cx: Float, cy: Float, cz: Float, sx: Float, sy: Float, sz: Float, color: Int) {
-        val x0 = cx - sx / 2f
-        val x1 = cx + sx / 2f
+        val center = transformPoint(cx, cz)
+        val bx = center.first
+        val bz = center.second
+        val drawSx = if (transformActive && rotation == 90) sz else sx
+        val drawSz = if (transformActive && rotation == 90) sx else sz
+        val x0 = bx - drawSx / 2f
+        val x1 = bx + drawSx / 2f
         val y0 = cy - sy / 2f
         val y1 = cy + sy / 2f
-        val z0 = cz - sz / 2f
-        val z1 = cz + sz / 2f
+        val z0 = bz - drawSz / 2f
+        val z1 = bz + drawSz / 2f
 
         quad(v(x0, y0, z0), v(x1, y0, z0), v(x1, y1, z0), v(x0, y1, z0), 0f, 0f, -1f, color)
         quad(v(x1, y0, z1), v(x0, y0, z1), v(x0, y1, z1), v(x1, y1, z1), 0f, 0f, 1f, color)
@@ -805,9 +1427,15 @@ private class SceneMeshBuilder {
         x2: Float, y2: Float, z2: Float,
         radius: Float, color: Int, segments: Int = 10
     ) {
-        val dx = x2 - x1
+        val a = transformPoint(x1, z1)
+        val b = transformPoint(x2, z2)
+        val tx1 = a.first
+        val tz1 = a.second
+        val tx2 = b.first
+        val tz2 = b.second
+        val dx = tx2 - tx1
         val dy = y2 - y1
-        val dz = z2 - z1
+        val dz = tz2 - tz1
         val length = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
         if (length < 0.0001f) return
         val ax = dx / length
@@ -842,14 +1470,14 @@ private class SceneMeshBuilder {
             val n1x = ux * c1 + vx * s1
             val n1y = uy * c1 + vy * s1
             val n1z = uz * c1 + vz * s1
-            val p0 = v(x1 + n0x * radius, y1 + n0y * radius, z1 + n0z * radius)
-            val p1 = v(x2 + n0x * radius, y2 + n0y * radius, z2 + n0z * radius)
-            val p2 = v(x2 + n1x * radius, y2 + n1y * radius, z2 + n1z * radius)
-            val p3 = v(x1 + n1x * radius, y1 + n1y * radius, z1 + n1z * radius)
+            val p0 = v(tx1 + n0x * radius, y1 + n0y * radius, tz1 + n0z * radius)
+            val p1 = v(tx2 + n0x * radius, y2 + n0y * radius, tz2 + n0z * radius)
+            val p2 = v(tx2 + n1x * radius, y2 + n1y * radius, tz2 + n1z * radius)
+            val p3 = v(tx1 + n1x * radius, y1 + n1y * radius, tz1 + n1z * radius)
             triangle(p0, p1, p2, n0x, n0y, n0z, color)
             triangle(p0, p2, p3, n1x, n1y, n1z, color)
-            triangle(v(x1, y1, z1), p3, p0, -ax, -ay, -az, color)
-            triangle(v(x2, y2, z2), p1, p2, ax, ay, az, color)
+            triangle(v(tx1, y1, tz1), p3, p0, -ax, -ay, -az, color)
+            triangle(v(tx2, y2, tz2), p1, p2, ax, ay, az, color)
         }
     }
 

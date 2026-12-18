@@ -181,8 +181,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 9' in gradle and 'versionName = "0.8.0"' in gradle,
-            "Android project version should be 0.8.0")
+    require('versionCode = 10' in gradle and 'versionName = "0.9.0"' in gradle,
+            "Android project version should be 0.9.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -219,12 +219,22 @@ def audit_android_and_docs() -> None:
             "Native OpenGL ES 3D renderer is missing")
     require("Matrix.perspectiveM" in scene3d and "GLES20.GL_TRIANGLES" in scene3d,
             "3D perspective camera or triangle rendering is missing")
-    require("placeAtScreen" in scene3d and "holeStartX" in scene3d and "val overlaps = parts.any" in scene3d,
+    require("placeAtScreen" in scene3d and "holeStartX" in scene3d and "val overlap = parts.any" in scene3d,
             "3D component placement, breadboard snapping, or collision check is missing")
+    require("toggleWireMode" in scene3d and "addCableMesh" in scene3d and "pickEndpoint" in scene3d,
+            "3D jumper wiring tool or visible cable rendering is missing")
+    require("checkCircuitInternal" in scene3d and "CircuitUnionFind" in scene3d,
+            "3D electrical connectivity checker is missing")
+    require("SharedPreferences" in scene3d and "saveState()" in scene3d,
+            "3D placement/wiring persistence is missing")
+    require("runDemo()" in scene3d and "updateOutputs()" in scene3d and "servoAngle" in scene3d,
+            "Interactive 3D component simulation behavior is missing")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 0.8.0" in readme,
+    require("Current development stage: 0.9.0" in readme,
             "README version mismatch")
+    require("Kabel jumper 3D" in readme and "RANGKAIAN 3D" in readme,
+            "README must document 3D cable and circuit checks")
     require("Meja kerja 3D" in readme and "collision" in readme.lower(),
             "README must document 3D placement and collision behavior")
     for name, content in (("README.md", readme), ("wokwi/README.md", wokwi_readme)):

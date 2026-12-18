@@ -2,11 +2,12 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 0.8.0
+## Current development stage: 0.9.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
 - Native OpenGL ES 2.0 3D workbench with orbit/zoom camera, component models, breadboard-hole snapping, rotation, and footprint collision rejection.
+- Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
 - 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, and four-pin tactile pushbutton.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
@@ -16,6 +17,17 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## Kabel jumper 3D dan pemeriksaan rangkaian
+
+Mode MEJA 3D kini memiliki jaringan kabel tersendiri. Aktifkan **MODE KABEL**, ketuk pin ESP32/kaki komponen/lubang breadboard sebagai ujung pertama, lalu ketuk titik tujuan. Kabel jumper dirender melengkung dalam 3D. Gunakan **UNDO KABEL** untuk menghapus kabel terakhir dan **PERIKSA** untuk memeriksa jaringan.
+
+Pemeriksaan 3D menguji jaringan 3V3, 5V, GND, I²C, HC-SR04, servo, buzzer, pembagi ECHO R1 1 kΩ/R2 1.5 kΩ, cabang LED/NPN R3/R4 jika dipasang, serta tombol jika dipasang. Kaki komponen yang tertanam otomatis ditautkan ke strip breadboard berdasarkan posisi kisi. Rel daya atas/bawah memiliki pemisah di tengah. Susunan komponen dan kabel disimpan pada penyimpanan aplikasi.
+
+**RUN DEMO** berjalan setelah jaringan wajib lolos. Slider JARAK mengubah input sensor virtual; tombol uji mengubah GPIO33. OLED menampilkan status, horn servo bergerak, buzzer dan LED merespons kondisi alarm.
+
+### Batas realisme dan keselamatan
+Ini adalah simulator pembelajaran native OpenGL ES dan logika Kotlin, bukan SPICE penuh atau emulator CPU ESP32 yang menjalankan sketch Arduino C++. Perilaku komponen mengikuti model rangkaian NOVAL; bukan pengukuran listrik fisik. Tegangan/arus/temperatur, toleransi pabrik dan timing analog belum dihitung menyeluruh. Ukuran, pitch, dan paket komponen adalah pendekatan dan harus dicocokkan dengan datasheet/barang fisik. GPIO ESP32 tidak tahan 5V; gunakan pembagi ECHO R1/R2, servo memakai 5V eksternal dengan GND bersama, dan jangan gunakan jalur LED untuk motor/relay. Urutan kaki 2N2222 berbeda menurut paket/pabrikan; B/C/E adalah nama fungsi, bukan pinout universal.
 
 ## Meja kerja 3D native
 
