@@ -583,6 +583,7 @@ private class Noval3DRenderer(
                 .putFloat("device_servo_position_deg", servoPositionDegrees.toFloat())
                 .putInt("device_servo_target_angle_deg", servoTargetAngle)
                 .putInt("device_servo_command_pulse_us", servoCommandPulseMicros)
+                .putInt("device_servo_frame_period_us", NovalServoModel.FRAME_PERIOD_MICROS.toInt())
                 .putLong("device_servo_remaining_ms", estimate.estimatedRemainingMillis)
                 .putString("device_servo_motion_status", status)
                 .apply()
