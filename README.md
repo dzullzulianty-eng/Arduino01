@@ -2,14 +2,14 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.1.0
+## Current development stage: 2.2.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
 - Native OpenGL ES 2.0 3D workbench with orbit/zoom camera, component models, breadboard-hole snapping, rotation, and footprint collision rejection.
 - Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
 - Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime on a dedicated worker thread, monotonic `millis()`/`micros()` clock, Serial Monitor, GPIO/PWM state, temperature-aware HC-SR04 echo timing (2–400 cm), ADC input, piecewise-linear LED/NPN current and power models, circuit-aware 3D component responses, `.ino` export, and USB-OTG ESP32 firmware flashing.
-- 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, and four-pin tactile pushbutton.
+- 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, four-pin tactile pushbutton, and a polarized 100 µF C1 electrolytic capacitor.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
 - Power rails are represented as independent top/bottom positive/negative rails, each split at the midpoint (between columns 7 and 8). A rail segment is not assumed to connect through the break.
@@ -18,6 +18,17 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v2.2.0 — Solver transien RC dan kapasitor nyata pada breadboard
+
+- Menambahkan komponen C1: kapasitor elektrolit polar 100 µF dengan terminal positif/negatif yang dapat dipasang di breadboard dan dihubungkan memakai jumper.
+- Jaringan RC dihitung dari topologi kabel dan strip breadboard yang sama dengan circuit checker, bukan dari perkiraan berdasarkan posisi gambar saja. R1–R4 yang benar-benar ditempatkan menjadi cabang resistif; sumber 3.3 V, 5 V, GND, suplai eksternal yang memiliki common-ground, dan ECHO sensor diperlakukan sebagai node sumber sesuai model yang terdokumentasi.
+- Solver menyelesaikan node-node yang saling terhubung bersama-sama menggunakan **Backward Euler** (companion conductance (C/\Delta t)). Setiap frame, kapasitor memperbarui tegangan diferensial, arus sesaat (I=C\,\Delta V/\Delta t), dan energi tersimpan (E=\frac12CV^2).
+- Muatan kapasitor dipertahankan ketika kabel diubah atau sumber dilepas. C1 juga menyimpan tegangan terakhir ke penyimpanan aplikasi agar sesi yang dibuka ulang tidak selalu memulai dari nol. Reset semua menghapus kondisi awal tersimpan.
+- Live Monitor menunjukkan status OPEN/FLOATING/CHARGING/DISCHARGING/HOLDING/REVERSED/OVER_VOLTAGE/POWER_FAULT, tegangan, arus, dan energi C1. Rating maksimum model C1 adalah 6.3 V; polaritas terbalik diberi peringatan.
+- Ditambahkan tes untuk pengisian RC, pengosongan, retensi muatan, dua kapasitor dalam satu jaringan, node floating, kapasitor bypass, nilai tidak valid, dan batas langkah waktu.
+
+**Batas model transien v2.2.0:** solver mendukung jaringan resistor-kapasitor linier dan sumber ideal dengan metode Backward Euler. Metode ini stabil untuk jaringan RC pasif tetapi memiliki numerical damping; resolusi waktu mengikuti frame Android yang tidak real-time dan langkah per frame dibatasi maksimum 50 ms. ESR/ESL, dielectric absorption, leakage, toleransi, temperatur, inrush parasitik, induktor, dioda/transistor nonlinear terintegrasi, dan SPICE/MNA lengkap belum ada. Kapasitor C1 merupakan model ilustratif 100 µF / 6.3 V, bukan datasheet dari komponen yang sudah diukur.
 
 ## v2.1.0 — Respons gerak servo dan gelombang buzzer
 
