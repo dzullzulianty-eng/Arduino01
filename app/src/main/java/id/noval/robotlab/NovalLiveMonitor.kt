@@ -96,10 +96,19 @@ internal object NovalLiveMonitor {
         val npnLedOvercurrent = preferences.getBoolean("device_led_npn_overcurrent", false)
         val rcStatus = preferences.getString("device_transient_c1_status", "OPEN") ?: "OPEN"
         val rcVoltage = preferences.getFloat("device_transient_c1_voltage_v", 0f)
+        val rcTerminalVoltage = preferences.getFloat(
+            "device_transient_c1_terminal_voltage_v", rcVoltage
+        )
         val rcCurrent = preferences.getFloat("device_transient_c1_current_ma", 0f)
         val rcLeakage = preferences.getFloat("device_transient_c1_leakage_ma", 0f)
+        val rcSeriesCurrent = preferences.getFloat("device_transient_c1_branch_current_ma", 0f)
+        val rcEsrDrop = preferences.getFloat("device_transient_c1_esr_drop_v", 0f)
+        val rcEsrPower = preferences.getFloat("device_transient_c1_esr_power_mw", 0f)
         val rcEnergy = preferences.getFloat("device_transient_c1_energy_mj", 0f)
         val rcStepMicros = preferences.getInt("device_transient_step_us", 0)
+        val gpioMaxCurrent = preferences.getFloat("device_gpio_output_max_current_ma", 0f)
+        val gpioOutputStatus = preferences.getString("device_gpio_output_status", "IDLE") ?: "IDLE"
+        val gpioFaultPin = preferences.getInt("device_gpio_output_fault_pin", -1)
 
         val line1 = (if (running) "RUN" else "STOP") +
             " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
@@ -123,7 +132,12 @@ internal object NovalLiveMonitor {
                 "LED " + if (preferences.getBoolean("device_led_direct_connected", false) ||
                     preferences.getBoolean("device_led_npn_connected", false)) "OK" else "OPEN"
             ).joinToString(" • ")
-        val networkLine = "DC NETWORK: $dcNodes node • $dcResistors resistor • $dcFloating floating"
+        val gpioOutputLabel = when (gpioOutputStatus) {
+            "OVERCURRENT" -> "GPIO$gpioFaultPin OVERCURRENT ${"%.1f".format(Locale.US, gpioMaxCurrent)}/20mA"
+            "OK" -> "GPIO Imax ${"%.1f".format(Locale.US, gpioMaxCurrent)}/20mA"
+            else -> "GPIO OUT IDLE"
+        }
+        val networkLine = "DC NETWORK: $dcNodes node • $dcResistors resistor • $dcFloating floating • $gpioOutputLabel"
         val dividerLine = when {
             powerFault -> "POWER FAULT: " + powerFaultMessage.take(84)
             dcFault.isNotBlank() -> "DC FAULT: " + dcFault.take(84)
@@ -161,10 +175,11 @@ internal object NovalLiveMonitor {
             "OVER_VOLTAGE" -> "RC C1: OVER VOLTAGE • batas model 6.3V"
             "POWER_FAULT" -> "RC C1: DIBLOKIR POWER FAULT"
             "INVALID", "INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"
-            "BYPASSED" -> "RC C1: BYPASSED • kedua kaki satu node"
-            "CHARGING" -> "RC C1: CHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • Ic +${"%.3f".format(Locale.US, rcCurrent)}mA • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • dt ${rcStepMicros}us"
-            "DISCHARGING" -> "RC C1: DISCHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • Ic ${"%.3f".format(Locale.US, rcCurrent)}mA • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • dt ${rcStepMicros}us"
-            else -> "RC C1: HOLDING • V ${"%.3f".format(Locale.US, rcVoltage)}V • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • E ${"%.3f".format(Locale.US, rcEnergy)}mJ • dt ${rcStepMicros}us"
+            "BYPASSED" -> "RC C1: BYPASSED • kedua kaki satu node • Vcore ${"%.3f".format(Locale.US, rcVoltage)}V"
+            "GPIO_OVERCURRENT" -> "RC C1: GPIO OVERCURRENT • Vt ${"%.3f".format(Locale.US, rcTerminalVoltage)}V • Iout ${"%.2f".format(Locale.US, rcSeriesCurrent)}mA"
+            "CHARGING" -> "RC C1: CHARGE • Vt ${"%.3f".format(Locale.US, rcTerminalVoltage)}V / Vcore ${"%.3f".format(Locale.US, rcVoltage)}V • Ic +${"%.2f".format(Locale.US, rcCurrent)}mA • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • ESR Δ${"%.3f".format(Locale.US, rcEsrDrop)}V P${"%.3f".format(Locale.US, rcEsrPower)}mW • Iout ${"%.2f".format(Locale.US, rcSeriesCurrent)}mA • dt ${rcStepMicros}us"
+            "DISCHARGING" -> "RC C1: DISCHARGE • Vt ${"%.3f".format(Locale.US, rcTerminalVoltage)}V / Vcore ${"%.3f".format(Locale.US, rcVoltage)}V • Ic ${"%.2f".format(Locale.US, rcCurrent)}mA • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • ESR Δ${"%.3f".format(Locale.US, rcEsrDrop)}V P${"%.3f".format(Locale.US, rcEsrPower)}mW • Iout ${"%.2f".format(Locale.US, rcSeriesCurrent)}mA • dt ${rcStepMicros}us"
+            else -> "RC C1: HOLD • Vt ${"%.3f".format(Locale.US, rcTerminalVoltage)}V / Vcore ${"%.3f".format(Locale.US, rcVoltage)}V • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • ESR P${"%.3f".format(Locale.US, rcEsrPower)}mW • E ${"%.3f".format(Locale.US, rcEnergy)}mJ • dt ${rcStepMicros}us"
         }
         return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine\n$directLedLine\n$npnLine\n$rcLine"
     }
