@@ -690,7 +690,11 @@ private class SketchVirtualMachine(
     }
 
     private fun lookup(name: String): Any? {
-        for (scope in scopes.reversed()) if (scope.containsKey(name)) return scope[name]
+        val iterator = scopes.descendingIterator()
+        while (iterator.hasNext()) {
+            val scope = iterator.next()
+            if (scope.containsKey(name)) return scope[name]
+        }
         if (globals.containsKey(name)) return globals[name]
         return when (name) {
             "HIGH", "true" -> 1.0
@@ -709,7 +713,9 @@ private class SketchVirtualMachine(
     }
 
     private fun assign(name: String, value: Any?) {
-        for (scope in scopes.reversed()) {
+        val iterator = scopes.descendingIterator()
+        while (iterator.hasNext()) {
+            val scope = iterator.next()
             if (scope.containsKey(name)) {
                 scope[name] = value
                 return

@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.1.1
+## Current development stage: 1.1.2
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -129,7 +129,7 @@ The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_
 
 1. Put the Arduino sketch in a repository folder. The default physical example is `examples/ESP32_NOVAL_ObstacleDemo`.
 2. Push the source to GitHub, then open **Actions → Build ESP32 firmware**. For another folder, use **Run workflow** and enter its sketch directory.
-3. Download the `NOVAL-ESP32-Firmware` artifact. It is a ZIP containing `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `application.bin`, and `flash_manifest.json`.
+3. Download the `NOVAL-ESP32-Firmware` artifact ZIP from GitHub Actions. Its root contains `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `application.bin`, `flash_manifest.json`, and `README.txt`; there is no nested ZIP.
 4. In NOVAL, open **FLASH ESP32 → PILIH BUILD ZIP**, choose that ZIP, connect an original ESP32 / ESP32-WROOM-32 board through USB-OTG and a supported 3.3 V USB-UART adapter, grant USB access, then use **FLASH ESP32**.
 5. The app validates the four expected image names, their fixed offsets, declared sizes, and SHA-256 hashes before it starts writing. A successful USB handshake is not a substitute for testing the actual board after flashing.
 

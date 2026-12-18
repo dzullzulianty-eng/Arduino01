@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 13' in gradle and 'versionName = "1.1.1"' in gradle,
-            "Android project version should be 1.1.1")
+    require('versionCode = 14' in gradle and 'versionName = "1.1.2"' in gradle,
+            "Android project version should be 1.1.2")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -233,10 +233,9 @@ def audit_android_and_docs() -> None:
             "ESP32 ROM flash protocol or MD5 verification is missing")
     require("arduino-cli compile" in firmware_workflow and "esp32:esp32:esp32" in firmware_workflow,
             "Real Arduino ESP32 compile workflow is missing")
-    require("build/NOVAL-ESP32-Firmware.zip" in firmware_workflow
-            and "build/NOVAL-ESP32-Firmware.zip.sha256" in firmware_workflow
-            and "path: build/esp32-bundle/*" not in firmware_workflow,
-            "Firmware artifact must be the ZIP accepted by the Android flasher")
+    require("build/esp32-bundle/*" in firmware_workflow
+            and "build/NOVAL-ESP32-Firmware.zip.sha256" not in firmware_workflow,
+            "Firmware artifact must expose its manifest and image files at the ZIP root")
     require("pull_request:" in android_workflow,
             "Android compile checks must run for pull requests too")
     require("bootloader.bin" in firmware_packager and "partitions.bin" in firmware_packager,
@@ -261,6 +260,8 @@ def audit_android_and_docs() -> None:
             "Interactive 3D component simulation behavior is missing")
     sketch_engine = read("app/src/main/java/id/noval/robotlab/ArduinoSketchEngine.kt")
     sketch_ui = read("app/src/main/java/id/noval/robotlab/ArduinoSketchActivity.kt")
+    require("scopes.descendingIterator()" in sketch_engine and "scopes.reversed()" not in sketch_engine,
+            "Sketch scope traversal must remain compatible with minSdk 24")
     require(".ArduinoSketchActivity" in manifest and "SketchRuntimeSession" in sketch_ui,
             "Native Arduino sketch IDE activity is missing")
     for api in ("fun setup()", "fun loopOnce()", "digitalWrite", "digitalRead", "pulseIn",
@@ -274,7 +275,7 @@ def audit_android_and_docs() -> None:
             "Virtual runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.1.1" in readme,
+    require("Current development stage: 1.1.2" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")
