@@ -21,6 +21,17 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 
 ## v2.2.0 — Solver transien RC dan kapasitor nyata pada breadboard
 
+
+- Menambahkan komponen C1: kapasitor elektrolit polar 100 µF dengan terminal positif/negatif yang dapat dipasang di breadboard dan dihubungkan memakai jumper.
+- Jaringan RC dihitung dari topologi kabel dan strip breadboard yang sama dengan circuit checker, bukan dari perkiraan berdasarkan posisi gambar saja. R1–R4 yang benar-benar ditempatkan menjadi cabang resistif; sumber 3.3 V, 5 V, GND, suplai eksternal yang memiliki common-ground, ECHO sensor, dan GPIO ESP32 yang berada pada mode OUTPUT diperlakukan sebagai sumber node sesuai model yang terdokumentasi.
+- Solver menyelesaikan node-node yang saling terhubung bersama-sama menggunakan **Backward Euler** (companion conductance \(C/\Delta t\)). Setiap frame, kapasitor memperbarui tegangan diferensial, arus sesaat \(I=C\,\Delta V/\Delta t\), dan energi tersimpan \(E=\frac12CV^2\).
+- Muatan kapasitor dipertahankan ketika kabel diubah atau sumber dilepas. C1 juga menyimpan tegangan terakhir ke penyimpanan aplikasi agar sesi yang dibuka ulang tidak selalu memulai dari nol. Reset semua menghapus kondisi awal tersimpan.
+- Level `digitalWrite()` HIGH/LOW menjadi sumber GPIO 3.3 V/0 V pada rangkaian RC. `analogWrite()` dan `tone()` direduksi menjadi tegangan rata-rata duty-cycle; frekuensi PWM, ripple, dan switching edge individual belum dihitung. Jika output GPIO disingkat ke sumber dengan level berbeda, solver mendeteksi source conflict dan menonaktifkan status operasi C1.
+- Live Monitor menunjukkan status OPEN/FLOATING/CHARGING/DISCHARGING/HOLDING/REVERSED/OVER_VOLTAGE/POWER_FAULT, tegangan, arus, dan energi C1. Rating maksimum model C1 adalah 6.3 V; polaritas terbalik diberi peringatan.
+- Ditambahkan tes untuk pengisian RC, pengosongan, retensi muatan, dua kapasitor dalam satu jaringan, node floating, kapasitor bypass, nilai tidak valid, dan batas langkah waktu.
+
+**Batas model transien v2.2.0:** solver mendukung jaringan resistor-kapasitor linier dan sumber ideal dengan metode Backward Euler. Metode ini stabil untuk jaringan RC pasif tetapi memiliki numerical damping; resolusi waktu mengikuti frame Android yang tidak real-time dan langkah per frame dibatasi maksimum 50 ms. ESR/ESL, dielectric absorption, leakage, toleransi, temperatur, inrush parasitik, induktor, dioda/transistor nonlinear terintegrasi, dan SPICE/MNA lengkap belum ada. Kapasitor C1 merupakan model ilustratif 100 µF / 6.3 V, bukan datasheet dari komponen yang sudah diukur.
+
 ### Contoh latihan RC C1 100 µF
 
 1. Pilih **Kapasitor C1 • 100µF** dari baki komponen, lalu letakkan pada dua kolom breadboard yang berbeda.
@@ -32,17 +43,6 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 7. Untuk melihat pelepasan setelah sumber dilepas, putus jumper GPIO25 dan biarkan C1 memiliki jalur resistor menuju GND. Muatan C1 dipertahankan saat topologi diubah, lalu turun melalui jalur resistor yang tersisa.
 
 Ini adalah contoh jaringan RC sederhana. Pastikan rangkaian nyata memiliki resistor pembatas/pelepasan yang sesuai sebelum menguji kapasitor fisik.
-
-
-- Menambahkan komponen C1: kapasitor elektrolit polar 100 µF dengan terminal positif/negatif yang dapat dipasang di breadboard dan dihubungkan memakai jumper.
-- Jaringan RC dihitung dari topologi kabel dan strip breadboard yang sama dengan circuit checker, bukan dari perkiraan berdasarkan posisi gambar saja. R1–R4 yang benar-benar ditempatkan menjadi cabang resistif; sumber 3.3 V, 5 V, GND, suplai eksternal yang memiliki common-ground, dan ECHO sensor diperlakukan sebagai node sumber sesuai model yang terdokumentasi.
-- Solver menyelesaikan node-node yang saling terhubung bersama-sama menggunakan **Backward Euler** (companion conductance \(C/\Delta t\)). Setiap frame, kapasitor memperbarui tegangan diferensial, arus sesaat \(I=C\,\Delta V/\Delta t\), dan energi tersimpan \(E=\frac12CV^2\).
-- Muatan kapasitor dipertahankan ketika kabel diubah atau sumber dilepas. C1 juga menyimpan tegangan terakhir ke penyimpanan aplikasi agar sesi yang dibuka ulang tidak selalu memulai dari nol. Reset semua menghapus kondisi awal tersimpan.
-- Level `digitalWrite()` HIGH/LOW menjadi sumber GPIO 3.3 V/0 V pada rangkaian RC. `analogWrite()` dan `tone()` direduksi menjadi tegangan rata-rata duty-cycle; frekuensi PWM, ripple, dan switching edge individual belum dihitung. Jika output GPIO disingkat ke sumber dengan level berbeda, solver mendeteksi source conflict dan menonaktifkan status operasi C1.
-- Live Monitor menunjukkan status OPEN/FLOATING/CHARGING/DISCHARGING/HOLDING/REVERSED/OVER_VOLTAGE/POWER_FAULT, tegangan, arus, dan energi C1. Rating maksimum model C1 adalah 6.3 V; polaritas terbalik diberi peringatan.
-- Ditambahkan tes untuk pengisian RC, pengosongan, retensi muatan, dua kapasitor dalam satu jaringan, node floating, kapasitor bypass, nilai tidak valid, dan batas langkah waktu.
-
-**Batas model transien v2.2.0:** solver mendukung jaringan resistor-kapasitor linier dan sumber ideal dengan metode Backward Euler. Metode ini stabil untuk jaringan RC pasif tetapi memiliki numerical damping; resolusi waktu mengikuti frame Android yang tidak real-time dan langkah per frame dibatasi maksimum 50 ms. ESR/ESL, dielectric absorption, leakage, toleransi, temperatur, inrush parasitik, induktor, dioda/transistor nonlinear terintegrasi, dan SPICE/MNA lengkap belum ada. Kapasitor C1 merupakan model ilustratif 100 µF / 6.3 V, bukan datasheet dari komponen yang sudah diukur.
 
 ## v2.1.0 — Respons gerak servo dan gelombang buzzer
 
