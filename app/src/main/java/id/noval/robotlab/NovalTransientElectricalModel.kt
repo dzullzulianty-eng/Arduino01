@@ -12,6 +12,14 @@ internal data class TransientCapacitor(
     val initialVoltageVolts: Double = 0.0
 )
 
+internal data class TransientResistorResult(
+    val status: String,
+    val voltageDropVolts: Double? = null,
+    /** Signed current from nodeA to nodeB. */
+    val currentMilliAmps: Double? = null,
+    val powerMilliwatts: Double? = null
+)
+
 internal data class TransientCapacitorResult(
     val status: String,
     /** Voltage from the capacitor's positive/nodeA terminal to nodeB. */
@@ -27,6 +35,8 @@ internal data class TransientNetworkResult(
     val sourceConflicts: List<String>,
     val invalidResistors: List<String>,
     val invalidCapacitors: List<String>,
+    val invalidTimeStep: Boolean = false,
+    val resistors: Map<String, TransientResistorResult> = emptyMap(),
     val capacitors: Map<String, TransientCapacitorResult>
 )
 
@@ -230,6 +240,35 @@ internal object NovalTransientElectricalModel {
             }
         }
 
+        val resistorResults = linkedMapOf<String, TransientResistorResult>()
+        resistors.forEach { resistor ->
+            if (resistor !in validResistors) {
+                resistorResults[resistor.id] = TransientResistorResult("INVALID")
+                return@forEach
+            }
+            if (resistor.nodeA == resistor.nodeB) {
+                resistorResults[resistor.id] = TransientResistorResult("BYPASSED", 0.0, 0.0, 0.0)
+                return@forEach
+            }
+            val va = nodeVoltages[resistor.nodeA]
+            val vb = nodeVoltages[resistor.nodeB]
+            if (va == null || vb == null || resistor.nodeA in conflictNodes ||
+                resistor.nodeB in conflictNodes) {
+                resistorResults[resistor.id] = TransientResistorResult("FLOATING")
+                return@forEach
+            }
+            val drop = va - vb
+            val currentAmps = drop / resistor.resistanceOhms
+            val powerMilliwatts = drop * drop / resistor.resistanceOhms * 1_000.0
+            resistorResults[resistor.id] = if (
+                drop.isFinite() && currentAmps.isFinite() && powerMilliwatts.isFinite()
+            ) {
+                TransientResistorResult("SOLVED", drop, currentAmps * 1_000.0, powerMilliwatts)
+            } else {
+                TransientResistorResult("INVALID")
+            }
+        }
+
         val capacitorResults = linkedMapOf<String, TransientCapacitorResult>()
         capacitors.forEach { capacitor ->
             if (capacitor !in validCapacitors.values) {
@@ -269,6 +308,7 @@ internal object NovalTransientElectricalModel {
             sourceConflicts = sourceConflicts,
             invalidResistors = invalidResistors,
             invalidCapacitors = invalidCapacitors,
+            resistors = resistorResults,
             capacitors = capacitorResults
         )
     }
@@ -279,9 +319,11 @@ internal object NovalTransientElectricalModel {
     ) = TransientNetworkResult(
         nodeVoltages = emptyMap(),
         floatingNodes = emptySet(),
-        sourceConflicts = listOf("Langkah waktu RC harus berada pada rentang 1 µs sampai 1 s."),
-        invalidResistors = resistors.map { "RC tidak dihitung karena langkah waktu tidak valid." },
-        invalidCapacitors = capacitors.map { "RC tidak dihitung karena langkah waktu tidak valid." },
+        sourceConflicts = emptyList(),
+        invalidResistors = emptyList(),
+        invalidCapacitors = listOf("Langkah waktu RC harus berada pada rentang 1 µs sampai 1 s."),
+        invalidTimeStep = true,
+        resistors = resistors.associate { it.id to TransientResistorResult("INVALID_DT") },
         capacitors = capacitors.associate { it.id to TransientCapacitorResult("INVALID_DT") }
     )
 
