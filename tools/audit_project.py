@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 14' in gradle and 'versionName = "1.1.2"' in gradle,
-            "Android project version should be 1.1.2")
+    require('versionCode = 15' in gradle and 'versionName = "1.1.3"' in gradle,
+            "Android project version should be 1.1.3")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -224,6 +224,9 @@ def audit_android_and_docs() -> None:
             "UsbSerialProber must use the usb-serial driver package")
     require("internal data class FirmwareImage" in firmware_ui,
             "FirmwareImage visibility must allow the ROM flasher to consume it")
+    require("ContextCompat.registerReceiver" in firmware_ui
+            and "ContextCompat.RECEIVER_NOT_EXPORTED" in firmware_ui,
+            "USB permission receiver must be explicitly non-exported")
     require("expectedOffsets" in firmware_ui and 'item.optLong("size", -1L)' in firmware_ui,
             "Firmware bundle reader must validate known offsets and declared image sizes")
     require("noval-esp32-flash-bundle-v1" in firmware_ui and "SHA-256" in firmware_ui,
@@ -231,6 +234,12 @@ def audit_android_and_docs() -> None:
     require("CMD_FLASH_BEGIN" in firmware_flasher and "CMD_FLASH_DATA" in firmware_flasher
             and "CMD_SPI_FLASH_MD5" in firmware_flasher,
             "ESP32 ROM flash protocol or MD5 verification is missing")
+    require("responseDataLength + 2" in firmware_flasher
+            and "responseDataLength = 32" in firmware_flasher
+            and "validateStatus = false" in firmware_flasher,
+            "ESP32 ROM response status and 32-byte MD5 data parsing are incorrect")
+    require("val eraseSize = image.bytes.size" in firmware_flasher,
+            "ESP32 ROM flash erase size must not overlap the next 16 KiB image block")
     require("arduino-cli compile" in firmware_workflow and "esp32:esp32:esp32" in firmware_workflow,
             "Real Arduino ESP32 compile workflow is missing")
     require("path: build/esp32-bundle/*" in firmware_workflow,
@@ -274,7 +283,7 @@ def audit_android_and_docs() -> None:
             "Virtual runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.1.2" in readme,
+    require("Current development stage: 1.1.3" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")

@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.1.2
+## Current development stage: 1.1.3
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -131,7 +131,7 @@ The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_
 2. Push the source to GitHub, then open **Actions → Build ESP32 firmware**. For another folder, use **Run workflow** and enter its sketch directory.
 3. Download the `NOVAL-ESP32-Firmware` artifact ZIP from GitHub Actions. Its root contains `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `application.bin`, `flash_manifest.json`, and `README.txt`; there is no nested ZIP.
 4. In NOVAL, open **FLASH ESP32 → PILIH BUILD ZIP**, choose that ZIP, connect an original ESP32 / ESP32-WROOM-32 board through USB-OTG and a supported 3.3 V USB-UART adapter, grant USB access, then use **FLASH ESP32**.
-5. The app validates the four expected image names, their fixed offsets, declared sizes, and SHA-256 hashes before it starts writing. A successful USB handshake is not a substitute for testing the actual board after flashing.
+5. The app validates the four expected image names, their fixed offsets, declared sizes, and SHA-256 hashes before it starts writing. During flashing it checks the ESP32 ROM two-byte status field, verifies each image using the ROM's 32-character MD5 response, retries failed data blocks up to three times, and erases exactly each image's declared size to avoid overlapping the next flash image. A successful USB handshake is not a substitute for testing the actual board after flashing.
 
 Do not use this bundle for ESP32-C3/S2/S3/C6, another flash layout, or a board whose target is not `esp32:esp32:esp32`. Use a proper 3.3 V UART adapter. Some boards require manual BOOT/EN button handling. Never disconnect power or USB during a flash.
 

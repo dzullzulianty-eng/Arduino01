@@ -56,7 +56,7 @@ internal class Esp32RomFlasher(
         var lastError: Exception? = null
         repeat(8) {
             try {
-                command(CMD_SYNC, syncData, timeoutMs = 1800)
+                command(CMD_SYNC, syncData, timeoutMs = 1800, validateStatus = false)
                 return
             } catch (error: Exception) {
                 lastError = error
@@ -71,13 +71,17 @@ internal class Esp32RomFlasher(
 
     private fun flashImage(image: FirmwareImage) {
         val blocks = (image.bytes.size + blockSize - 1) / blockSize
-        val eraseSize = blocks * blockSize
+        // Match esptool's original ESP32 ROM behavior: erase exactly the image size.
+        // Rounding this up to a 16 KiB write block can erase the next image at 0x10000. 
+        val eraseSize = image.bytes.size
         if (image.offset % 0x1000L != 0L) {
             throw IOException("Offset " + image.name + " tidak sejajar sektor flash.")
         }
         log("Menulis " + image.name + " pada 0x" + image.offset.toString(16) + "...")
         val begin = uint32(eraseSize) + uint32(blocks) + uint32(blockSize) + uint32(image.offset)
-        command(CMD_FLASH_BEGIN, begin, timeoutMs = 15000)
+        val eraseTimeout = (15_000L + eraseSize.toLong() * 40_000L / (1024L * 1024L))
+            .coerceAtMost(120_000L).toInt()
+        command(CMD_FLASH_BEGIN, begin, timeoutMs = eraseTimeout)
 
         for (index in 0 until blocks) {
             val chunk = ByteArray(blockSize) { 0xFF.toByte() }
@@ -85,7 +89,25 @@ internal class Esp32RomFlasher(
             val length = minOf(blockSize, image.bytes.size - start)
             System.arraycopy(image.bytes, start, chunk, 0, length)
             val payload = uint32(blockSize) + uint32(index) + uint32(0) + uint32(0) + chunk
-            command(CMD_FLASH_DATA, payload, checksum(chunk), timeoutMs = 20000)
+            var lastError: Exception? = null
+            var written = false
+            repeat(3) {
+                if (!written) {
+                    try {
+                        command(CMD_FLASH_DATA, payload, checksum(chunk), timeoutMs = 20000)
+                        written = true
+                    } catch (error: Exception) {
+                        lastError = error
+                        SystemClock.sleep(120)
+                    }
+                }
+            }
+            if (!written) {
+                throw IOException(
+                    "Gagal menulis blok $index untuk " + image.name + " setelah 3 percobaan.",
+                    lastError
+                )
+            }
             val done = minOf(image.bytes.size, start + length)
             log(image.name + ": " + done + "/" + image.bytes.size + " byte")
         }
@@ -96,7 +118,12 @@ internal class Esp32RomFlasher(
 
     private fun verifyMd5(image: FirmwareImage) {
         val request = uint32(image.offset) + uint32(image.bytes.size) + uint32(0) + uint32(0)
-        val response = command(CMD_SPI_FLASH_MD5, request, timeoutMs = 15000)
+        val response = command(
+            CMD_SPI_FLASH_MD5,
+            request,
+            timeoutMs = 15000,
+            responseDataLength = 32
+        )
         if (response.size < 32) {
             throw IOException("Respons verifikasi MD5 terlalu pendek untuk " + image.name)
         }
@@ -112,7 +139,9 @@ internal class Esp32RomFlasher(
         command: Int,
         payload: ByteArray = ByteArray(0),
         checksum: Long = 0L,
-        timeoutMs: Int = 5000
+        timeoutMs: Int = 5000,
+        responseDataLength: Int = 0,
+        validateStatus: Boolean = true
     ): ByteArray {
         val raw = ByteArrayOutputStream()
         raw.write(0)
@@ -138,19 +167,26 @@ internal class Esp32RomFlasher(
                 throw IOException("Paket balasan ESP32 terpotong.")
             }
             val response = packet.copyOfRange(8, 8 + dataLength)
-            if (response.size >= 4) {
-                val status = response[response.size - 4].toInt() and 0xFF
-                val errorCode = response[response.size - 3].toInt() and 0xFF
-                if (status != 0) {
-                    throw IOException(
-                        "Bootloader menolak perintah 0x" + command.toString(16) +
-                            " (status " + status + ", error " + errorCode + ")."
-                    )
-                }
-                return response.copyOfRange(0, response.size - 4)
+            if (!validateStatus) return response
+
+            // ESP32 ROM responses append two status bytes after command-specific data.
+            // The ROM SPI_FLASH_MD5 reply is 32 ASCII hexadecimal characters.
+            val minimumLength = responseDataLength + 2
+            if (response.size < minimumLength) {
+                throw IOException(
+                    "Respons bootloader terlalu pendek: " + response.size +
+                        " byte, minimal " + minimumLength + " byte."
+                )
             }
-            if (command == CMD_SYNC) return response
-            throw IOException("Status bootloader ESP32 tidak lengkap.")
+            val status = response[responseDataLength].toInt() and 0xFF
+            val errorCode = response[responseDataLength + 1].toInt() and 0xFF
+            if (status != 0) {
+                throw IOException(
+                    "Bootloader menolak perintah 0x" + command.toString(16) +
+                        " (status " + status + ", error " + errorCode + ")."
+                )
+            }
+            return response.copyOfRange(0, responseDataLength)
         }
         throw IOException("Timeout menunggu respons perintah 0x" + command.toString(16) + ".")
     }

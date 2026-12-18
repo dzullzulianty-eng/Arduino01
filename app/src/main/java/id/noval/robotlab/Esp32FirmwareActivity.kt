@@ -26,6 +26,7 @@ import java.io.IOException
 import java.util.zip.ZipInputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import androidx.core.content.ContextCompat
 
 internal data class FirmwareImage(
     val name: String,
@@ -240,12 +241,12 @@ class Esp32FirmwareActivity : Activity() {
         setContentView(root)
 
         val filter = IntentFilter(permissionAction)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(permissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(permissionReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this,
+            permissionReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         receiverRegistered = true
     }
 
