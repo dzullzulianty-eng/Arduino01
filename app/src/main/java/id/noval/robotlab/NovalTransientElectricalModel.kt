@@ -9,7 +9,9 @@ internal data class TransientCapacitor(
     val nodeA: String,
     val nodeB: String,
     val capacitanceFarads: Double,
-    val initialVoltageVolts: Double = 0.0
+    val initialVoltageVolts: Double = 0.0,
+    /** Optional parallel dielectric leakage resistance; null means ideal insulation. */
+    val leakageResistanceOhms: Double? = null
 )
 
 internal data class TransientResistorResult(
@@ -26,7 +28,9 @@ internal data class TransientCapacitorResult(
     val voltageVolts: Double? = null,
     /** Signed current from nodeA to nodeB. */
     val currentMilliAmps: Double? = null,
-    val storedEnergyMilliJoules: Double? = null
+    val storedEnergyMilliJoules: Double? = null,
+    /** Signed internal leakage current from nodeA to nodeB. */
+    val leakageCurrentMilliAmps: Double? = null
 )
 
 internal data class TransientNetworkResult(
@@ -53,6 +57,8 @@ internal object NovalTransientElectricalModel {
     private const val MAX_RESISTANCE_OHMS = 1e12
     private const val MIN_CAPACITANCE_FARADS = 1e-12
     private const val MAX_CAPACITANCE_FARADS = 10.0
+    private const val MIN_LEAKAGE_RESISTANCE_OHMS = 1.0
+    private const val MAX_LEAKAGE_RESISTANCE_OHMS = 1e12
     private const val MAX_ABSOLUTE_VOLTAGE = 100.0
     private const val SOURCE_TOLERANCE_VOLTS = 1e-9
     private const val PIVOT_EPSILON = 1e-18
@@ -138,6 +144,9 @@ internal object NovalTransientElectricalModel {
                 capacitor.capacitanceFarads in MIN_CAPACITANCE_FARADS..MAX_CAPACITANCE_FARADS &&
                 capacitor.initialVoltageVolts.isFinite() &&
                 abs(capacitor.initialVoltageVolts) <= MAX_ABSOLUTE_VOLTAGE &&
+                (capacitor.leakageResistanceOhms == null ||
+                    (capacitor.leakageResistanceOhms.isFinite() &&
+                        capacitor.leakageResistanceOhms in MIN_LEAKAGE_RESISTANCE_OHMS..MAX_LEAKAGE_RESISTANCE_OHMS)) &&
                 previous.isFinite() && abs(previous) <= MAX_ABSOLUTE_VOLTAGE
             if (valid && !validCapacitors.containsKey(capacitor.id)) {
                 validCapacitors[capacitor.id] = capacitor
@@ -233,19 +242,21 @@ internal object NovalTransientElectricalModel {
             validCapacitors.values.forEach { capacitor ->
                 if (capacitor.nodeA !in component || capacitor.nodeB !in component ||
                     capacitor.nodeA == capacitor.nodeB) return@forEach
-                val conductance = capacitor.capacitanceFarads / dtSeconds
+                val capacitanceConductance = capacitor.capacitanceFarads / dtSeconds
+                val leakageConductance = capacitor.leakageResistanceOhms?.let { 1.0 / it } ?: 0.0
+                val conductance = capacitanceConductance + leakageConductance
                 val previous = previousVoltages[capacitor.id] ?: 0.0
                 val a = indices[capacitor.nodeA]
                 val b = indices[capacitor.nodeB]
                 if (a != null) {
                     matrix[a][a] += conductance
-                    rhs[a] += conductance * previous
+                    rhs[a] += capacitanceConductance * previous
                     if (b != null) matrix[a][b] -= conductance
                     else rhs[a] += conductance * (fixedVoltages[capacitor.nodeB] ?: 0.0)
                 }
                 if (b != null) {
                     matrix[b][b] += conductance
-                    rhs[b] -= conductance * previous
+                    rhs[b] -= capacitanceConductance * previous
                     if (a != null) matrix[b][a] -= conductance
                     else rhs[b] += conductance * (fixedVoltages[capacitor.nodeA] ?: 0.0)
                 }
@@ -310,15 +321,18 @@ internal object NovalTransientElectricalModel {
             val voltage = va - vb
             val previous = previousVoltages[capacitor.id] ?: capacitor.initialVoltageVolts
             val currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds
+            val leakageCurrentAmps = capacitor.leakageResistanceOhms?.let { voltage / it } ?: 0.0
             val energyMilliJoules = 0.5 * capacitor.capacitanceFarads * voltage * voltage * 1_000.0
-            if (!voltage.isFinite() || !currentAmps.isFinite() || !energyMilliJoules.isFinite()) {
+            if (!voltage.isFinite() || !currentAmps.isFinite() ||
+                !leakageCurrentAmps.isFinite() || !energyMilliJoules.isFinite()) {
                 capacitorResults[capacitor.id] = TransientCapacitorResult("INVALID")
             } else {
                 capacitorResults[capacitor.id] = TransientCapacitorResult(
                     status = "SOLVED",
                     voltageVolts = voltage,
                     currentMilliAmps = currentAmps * 1_000.0,
-                    storedEnergyMilliJoules = energyMilliJoules
+                    storedEnergyMilliJoules = energyMilliJoules,
+                    leakageCurrentMilliAmps = leakageCurrentAmps * 1_000.0
                 )
             }
         }

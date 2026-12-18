@@ -97,6 +97,7 @@ internal object NovalLiveMonitor {
         val rcStatus = preferences.getString("device_transient_c1_status", "OPEN") ?: "OPEN"
         val rcVoltage = preferences.getFloat("device_transient_c1_voltage_v", 0f)
         val rcCurrent = preferences.getFloat("device_transient_c1_current_ma", 0f)
+        val rcLeakage = preferences.getFloat("device_transient_c1_leakage_ma", 0f)
         val rcEnergy = preferences.getFloat("device_transient_c1_energy_mj", 0f)
         val rcStepMicros = preferences.getInt("device_transient_step_us", 0)
 
@@ -161,9 +162,9 @@ internal object NovalLiveMonitor {
             "POWER_FAULT" -> "RC C1: DIBLOKIR POWER FAULT"
             "INVALID", "INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"
             "BYPASSED" -> "RC C1: BYPASSED • kedua kaki satu node"
-            "CHARGING" -> "RC C1: CHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • I +${"%.2f".format(Locale.US, rcCurrent)}mA • dt ${rcStepMicros}us"
-            "DISCHARGING" -> "RC C1: DISCHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • I ${"%.2f".format(Locale.US, rcCurrent)}mA • dt ${rcStepMicros}us"
-            else -> "RC C1: HOLDING • V ${"%.3f".format(Locale.US, rcVoltage)}V • E ${"%.3f".format(Locale.US, rcEnergy)}mJ • dt ${rcStepMicros}us"
+            "CHARGING" -> "RC C1: CHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • Ic +${"%.3f".format(Locale.US, rcCurrent)}mA • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • dt ${rcStepMicros}us"
+            "DISCHARGING" -> "RC C1: DISCHARGING • V ${"%.3f".format(Locale.US, rcVoltage)}V • Ic ${"%.3f".format(Locale.US, rcCurrent)}mA • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • dt ${rcStepMicros}us"
+            else -> "RC C1: HOLDING • V ${"%.3f".format(Locale.US, rcVoltage)}V • Ileak ${"%.3f".format(Locale.US, rcLeakage)}mA • E ${"%.3f".format(Locale.US, rcEnergy)}mJ • dt ${rcStepMicros}us"
         }
         return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine\n$directLedLine\n$npnLine\n$rcLine"
     }

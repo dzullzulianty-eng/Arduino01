@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 28' in gradle and 'versionName = "2.2.0"' in gradle,
-            "Android project version should be 2.2.0")
+    require('versionCode = 29' in gradle and 'versionName = "2.3.0"' in gradle,
+            "Android project version should be 2.3.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -513,6 +513,8 @@ def audit_android_and_docs() -> None:
             "Live monitor must show actual servo position and buzzer waveform telemetry")
     for marker in ("MIN_CAPACITANCE_FARADS", "MAX_CAPACITANCE_FARADS",
                    "fun digitalOutputVoltage", "fun stepBackwardEuler", "capacitanceFarads / dtSeconds",
+                   "leakageResistanceOhms", "leakageConductance",
+                   "val leakageCurrentAmps = capacitor.leakageResistanceOhms?.let { voltage / it } ?: 0.0",
                    "currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds",
                    "storedEnergyMilliJoules", "TransientResistorResult",
                    "powerMilliwatts = drop * drop / resistor.resistanceOhms * 1_000.0"):
@@ -523,6 +525,8 @@ def audit_android_and_docs() -> None:
                    "rcChargingIsMonotonicAndApproachesSupplyWithoutOvershoot",
                    "rcDischargeUsesStoredCapacitorVoltageAndCorrectCurrentDirection",
                    "capacitorRetainsChargeWhenNoLeakagePathExists",
+                   "capacitorDielectricLeakageCausesMeasuredSelfDischarge",
+                   "capacitorSelfDischargeDecreasesMonotonicallyOverTime",
                    "twoCapacitorsShareTheSameNodalNetwork",
                    "capacitorWithoutVoltageReferenceIsMarkedFloating",
                    "invalidCapacitanceAndInvalidPreviousStateAreRejected",
@@ -532,7 +536,9 @@ def audit_android_and_docs() -> None:
     require('CAPACITOR("Kapasitor C1 • 100µF"' in scene3d
             and 'Triple("cap-plus"' in scene3d and 'Triple("cap-minus"' in scene3d,
             "3D workbench must expose a polarized capacitor with two distinct terminals")
-    require("digitalOutputVoltage(" in scene3d
+    require("leakageResistanceOhms = 1_000_000.0" in scene3d
+            and "device_transient_c1_leakage_ma" in scene3d
+            and "digitalOutputVoltage(" in scene3d
             and "ESP32 GPIO$pin OUTPUT" in scene3d
             and "toneIsSupported" in scene3d
             and "NovalBuzzerModel.MIN_SIGNAL_FREQUENCY_HZ" in scene3d,
@@ -550,10 +556,12 @@ def audit_android_and_docs() -> None:
             and '"INVALID", "INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"' in live_monitor,
             "RC invalid-time-step state must be visible and block circuit validation")
     for field in ("device_transient_c1_status", "device_transient_c1_voltage_v",
-                  "device_transient_c1_current_ma", "device_transient_c1_energy_mj"):
+                  "device_transient_c1_current_ma", "device_transient_c1_leakage_ma",
+                  "device_transient_c1_energy_mj"):
         require(field in scene3d, f"Transient capacitor telemetry missing: {field}")
     require("RC C1:" in live_monitor and "CHARGING" in live_monitor
-            and "DISCHARGING" in live_monitor and "REVERSED" in live_monitor,
+            and "DISCHARGING" in live_monitor and "Ileak" in live_monitor
+            and "REVERSED" in live_monitor,
             "Live monitor must expose RC capacitor state and safety diagnostics")
     require("maxLines = 10" in sketch_ui and "dp(150)" in sketch_ui,
             "Sketch IDE live monitor must fit the RC diagnostics row")
@@ -569,7 +577,9 @@ def audit_android_and_docs() -> None:
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki",
                   "OLED SSD1306", "Kapasitor C1"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.2.0" in readme
+    require("Current development stage: 2.3.0" in readme
+            and "Kebocoran internal dan pelepasan muatan kapasitor" in readme
+            and "resistansi ekuivalen ilustratif 1 MΩ" in readme
             and "Solver transien RC dan kapasitor nyata" in readme
             and "Batas model transien v2.2.0" in readme
             and "Respons gerak servo dan gelombang buzzer" in readme

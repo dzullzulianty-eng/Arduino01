@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.2.0
+## Current development stage: 2.3.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -18,6 +18,16 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v2.3.0 — Kebocoran internal dan pelepasan muatan kapasitor
+
+- Model C1 100 µF kini memiliki jalur kebocoran dielektrik paralel yang direpresentasikan oleh resistansi ekuivalen ilustratif 1 MΩ. Jalur ini ikut dihitung di matriks nodal, bukan hanya ditampilkan sebagai angka.
+- Solver memisahkan arus pengisian/pengosongan kapasitor \\(I_C=C\\,\\Delta V/\\Delta t\\) dari arus bocor \\(I_{leak}=V/R_{leak}\\). Energi tersimpan tetap dihitung dari tegangan kapasitor.
+- Ketika C1 dilepas dari sumber dan tidak ada jalur pelepasan eksternal, tegangannya sekarang turun perlahan akibat kebocoran internal, bukan tersimpan selamanya. Pada contoh 100 µF, 1 MΩ, dan langkah 1 detik, satu langkah dari 3.3 V menghasilkan sekitar 3.2673 V dengan metode Backward Euler.
+- Live Monitor kini menampilkan arus kapasitor (Ic) dan arus kebocoran (Ileak) secara terpisah. Uji regresi mencakup penurunan tegangan, arah kedua arus, kondisi tanpa kebocoran, dan penolakan nilai kebocoran tidak valid.
+- Nilai 1 MΩ merupakan parameter edukasi generik untuk menunjukkan self-discharge; bukan spesifikasi semua kapasitor elektrolit dan bukan hasil pengukuran C1 fisik.
+
+**Batas model v2.3.0:** kapasitor masih memakai model kapasitansi ideal dengan satu resistansi bocor paralel. ESR/ESL, dielectric absorption bertingkat, variasi temperatur, toleransi, tegangan kerja per produk, dan kurva leakage yang bergantung pada tegangan/waktu belum dimodelkan. Langkah waktu tetap mengikuti frame Android dan bukan jam real-time.
 
 ## v2.2.0 — Solver transien RC dan kapasitor nyata pada breadboard
 
@@ -40,7 +50,7 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 4. Untuk kontrol dari kode, gunakan GPIO25 sebagai sumber 0/3.3 V: GPIO25 → R3 → C1 (+), lalu C1 (-) → GND. Dalam mode OUTPUT, nilai HIGH/LOW dari sketch menjadi sumber listrik bagi solver RC.
 5. Buka **KODE → LIVE GPIO / CIRCUIT MONITOR**. Tegangan C1 akan naik bertahap ketika GPIO25 HIGH; saat GPIO25 LOW, C1 melepaskan muatan melalui R3. Monitor menunjukkan tegangan, arus dan energi yang berubah seiring waktu.
 6. Untuk contoh otomatis, sketch dapat mengganti HIGH dan LOW dengan `delay(1000)`. PWM `analogWrite()`/ `tone()` memakai tegangan rata-rata pada model RC ini; switching ripple dan edge PWM individual belum diselesaikan.
-7. Untuk melihat pelepasan setelah sumber dilepas, putus jumper GPIO25 dan biarkan C1 memiliki jalur resistor menuju GND. Muatan C1 dipertahankan saat topologi diubah, lalu turun melalui jalur resistor yang tersisa.
+7. Untuk melihat pelepasan setelah sumber dilepas, putus jumper GPIO25. Jika resistor pelepas eksternal tidak terpasang, C1 tetap melepaskan muatan perlahan melalui resistansi kebocoran internal model 1 MΩ; jika resistor pelepas dipasang, pelepasan gabungan akan lebih cepat.
 
 Ini adalah contoh jaringan RC sederhana. Pastikan rangkaian nyata memiliki resistor pembatas/pelepasan yang sesuai sebelum menguji kapasitor fisik.
 
