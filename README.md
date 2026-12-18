@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.3.0
+## Current development stage: 2.4.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -18,6 +18,17 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v2.4.0 — ESR kapasitor dan resistansi keluaran GPIO
+
+- Solver transien kini memberi C1 node internal untuk inti dielektrik saat ESR tidak nol. ESR berada seri antara terminal positif luar dan inti kapasitor; kapasitansi dan resistansi kebocoran 1 MΩ berada paralel pada inti dielektrik.
+- Model membedakan tegangan terminal Vt, tegangan inti Vc, jatuh tegangan ESR (Vt - Vc), arus kapasitif (C × ΔVc/Δt), arus bocor (Vc/Rleak), arus cabang, daya ESR (Iesr² × Resr), dan energi pada inti (½ × C × Vc²).
+- Model C1 memakai ESR ilustratif 2 Ω dan resistansi bocor ilustratif 1 MΩ. Kedua angka adalah parameter latihan generik, bukan spesifikasi atau hasil pengukuran kapasitor fisik.
+- Keluaran GPIO mode OUTPUT di dalam solver RC kini menggunakan sumber Thevenin 3.3 V / tegangan PWM rata-rata yang diseri dengan resistansi keluaran nominal ilustratif 40 Ω. Tegangan node rangkaian dapat turun saat beban menarik arus.
+- Live Monitor menampilkan tegangan terminal dan inti, arus kapasitif/kebocoran/cabang, jatuh dan daya ESR, serta arus keluaran GPIO maksimum. Arus cabang di atas ambang peringatan simulasi 20 mA memunculkan GPIO_OVERCURRENT; ambang ini adalah diagnostik edukatif, bukan batas aman universal dan bukan pembatas arus fisik.
+- Pengujian baru memeriksa penurunan tegangan akibat ESR, perbedaan tegangan terminal dan inti, disipasi ESR, keseimbangan arus cabang (Ibranch = Ic + Ileak), self-discharge saat terminal luar terbuka, dan pengaruh resistansi keluaran GPIO terhadap tegangan beban.
+
+**Batas model v2.4.0:** ESR C1 2 Ω dan resistansi keluaran GPIO 40 Ω bersifat ilustratif. Model tidak mengkalibrasi tiap varian ESP32, drive-strength pin, frekuensi PWM, temperatur, arus transien cepat, current limiting perangkat nyata, ESL, dielectric absorption bertingkat, atau kurva ESR terhadap frekuensi/suhu. Ambang 20 mA hanya menandai peringatan model; arus tidak dijepit dan bukan penilaian keselamatan hardware. Solver tetap merupakan model RC linier Backward Euler, bukan SPICE penuh atau alat ukur.
 
 ## v2.3.0 — Kebocoran internal dan pelepasan muatan kapasitor
 
