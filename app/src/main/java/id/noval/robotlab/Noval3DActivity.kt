@@ -1731,6 +1731,7 @@ private class Noval3DRenderer(
             result.invalidCapacitors.isNotEmpty() || result.invalidResistors.isNotEmpty() ->
                 "INVALID"
             point == null -> "INVALID"
+            point.status == "BYPASSED" && capacitor.esrOhms == 0.0 -> "BYPASSED"
             point.status != "SOLVED" && point.status != "BYPASSED" -> point.status
             solvedVoltage == null || solvedTerminalVoltage == null ||
                 solvedCurrent == null || solvedLeakageCurrent == null ||
