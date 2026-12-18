@@ -22,7 +22,7 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 ## v2.3.0 — Kebocoran internal dan pelepasan muatan kapasitor
 
 - Model C1 100 µF kini memiliki jalur kebocoran dielektrik paralel yang direpresentasikan oleh resistansi ekuivalen ilustratif 1 MΩ. Jalur ini ikut dihitung di matriks nodal, bukan hanya ditampilkan sebagai angka.
-- Solver memisahkan arus pengisian/pengosongan kapasitor (I_C=C,\Delta V/\Delta t) dari arus bocor (I_{leak}=V/R_{leak}). Energi tersimpan tetap dihitung dari tegangan kapasitor.
+- Solver memisahkan arus pengisian/pengosongan kapasitor \\(I_C=C\\,\\Delta V/\\Delta t\\) dari arus bocor \\(I_{leak}=V/R_{leak}\\). Energi tersimpan tetap dihitung dari tegangan kapasitor.
 - Ketika C1 dilepas dari sumber dan tidak ada jalur pelepasan eksternal, tegangannya sekarang turun perlahan akibat kebocoran internal, bukan tersimpan selamanya. Pada contoh 100 µF, 1 MΩ, dan langkah 1 detik, satu langkah dari 3.3 V menghasilkan sekitar 3.2673 V dengan metode Backward Euler.
 - Live Monitor kini menampilkan arus kapasitor (Ic) dan arus kebocoran (Ileak) secara terpisah. Uji regresi mencakup penurunan tegangan, arah kedua arus, kondisi tanpa kebocoran, dan penolakan nilai kebocoran tidak valid.
 - Nilai 1 MΩ merupakan parameter edukasi generik untuk menunjukkan self-discharge; bukan spesifikasi semua kapasitor elektrolit dan bukan hasil pengukuran C1 fisik.
