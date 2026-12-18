@@ -408,7 +408,12 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 x < w * .50f -> if (activeTab == 0) checkCircuit() else runDemo()
                 x < w * .73f -> {
                     if (activeTab == 0) selected = null
-                    else { servoAngle = if (servoAngle == 0) 90 else 0; simulationLog = "Uji manual servo: $servoAngle derajat." }
+                    else {
+                        servoAngle = if (servoAngle == 0) 90 else 0
+                        simulationRunning = false
+                        simulationLog = "Uji manual servo: $servoAngle derajat."
+                        statusMessage = simulationLog
+                    }
                     invalidate()
                 }
                 else -> {
@@ -418,6 +423,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                         distanceCm = 45; servoAngle = 0; buzzerActive = false; simulationRunning = false; simulationError = false
                         oledLine1 = "NOVAL SIAP"; oledLine2 = "Jarak: 45 cm"
                         simulationLog = "Simulasi direset."
+                        statusMessage = simulationLog
                     }
                     invalidate()
                 }
@@ -434,10 +440,10 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         if (activeTab == 1) {
             val action = simButtonRects.entries.firstOrNull { hit(it.value, x, contentY) }?.key
             when (action) {
-                "distance-minus" -> { distanceCm = (distanceCm - 5).coerceAtLeast(5); simulationRunning = false; simulationError = false; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; invalidate(); return }
-                "distance-plus" -> { distanceCm = (distanceCm + 5).coerceAtMost(200); simulationRunning = false; simulationError = false; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; invalidate(); return }
-                "servo-toggle" -> { servoAngle = if (servoAngle == 0) 90 else 0; simulationLog = "Uji manual servo: $servoAngle derajat."; invalidate(); return }
-                "buzzer-toggle" -> { buzzerActive = !buzzerActive; simulationLog = if (buzzerActive) "Buzzer virtual diaktifkan." else "Buzzer virtual dimatikan."; invalidate(); return }
+                "distance-minus" -> { distanceCm = (distanceCm - 5).coerceAtLeast(5); simulationRunning = false; simulationError = false; oledLine1 = "INPUT DIUBAH"; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; statusMessage = simulationLog; invalidate(); return }
+                "distance-plus" -> { distanceCm = (distanceCm + 5).coerceAtMost(200); simulationRunning = false; simulationError = false; oledLine1 = "INPUT DIUBAH"; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; statusMessage = simulationLog; invalidate(); return }
+                "servo-toggle" -> { servoAngle = if (servoAngle == 0) 90 else 0; simulationRunning = false; simulationLog = "Uji manual servo: $servoAngle derajat."; statusMessage = simulationLog; invalidate(); return }
+                "buzzer-toggle" -> { buzzerActive = !buzzerActive; simulationRunning = false; simulationLog = if (buzzerActive) "Buzzer virtual diaktifkan." else "Buzzer virtual dimatikan."; statusMessage = simulationLog; invalidate(); return }
             }
         }
         wireRects.firstOrNull { hit(it.first, x, contentY) }?.let {
