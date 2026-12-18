@@ -213,6 +213,8 @@ def audit_android_and_docs() -> None:
             "Android app label mismatch")
     require('.Noval3DActivity' in manifest and 'android:glEsVersion="0x00020000"' in manifest,
             "Native OpenGL ES 2.0 3D activity must be declared in the manifest")
+    require('android:screenOrientation="landscape"' in manifest,
+            "3D workbench must use landscape layout")
     require("class Noval3DRenderer" in scene3d and "GLSurfaceView" in scene3d,
             "Native OpenGL ES 3D renderer is missing")
     require("Matrix.perspectiveM" in scene3d and "GLES20.GL_TRIANGLES" in scene3d,

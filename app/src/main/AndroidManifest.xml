@@ -8,7 +8,7 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".Noval3DActivity"
-            android:screenOrientation="portrait"
+            android:screenOrientation="landscape"
             android:exported="false" />
         <activity
             android:name=".MainActivity"

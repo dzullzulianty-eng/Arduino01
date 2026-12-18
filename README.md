@@ -22,7 +22,7 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 Mode **MEJA 3D** memakai OpenGL ES 2.0 langsung di aplikasi Android, bukan halaman web atau gambar statis. Adegan menampilkan papan kerja, ESP32 DevKit 30-pin, breadboard dengan lubang A–E/F–J dan rel daya, serta model 3D OLED, HC-SR04, servo SG90, buzzer, modul suplai, LED, transistor 2N2222, tombol, dan resistor R1–R4.
 
 Cara mencoba:
-1. Buka tab **MEJA 3D** dari layar utama.
+1. Putar ponsel ke posisi mendatar saat membuka tab **MEJA 3D**; mode ini memakai landscape agar papan lebar terlihat utuh.
 2. Geser satu jari pada papan untuk memutar sudut pandang; cubit dua jari untuk zoom.
 3. Pilih komponen dari baki di bagian bawah, lalu ketuk lokasi kosong pada breadboard untuk memasangnya.
 4. Komponen through-hole akan disnap ke kisi lubang. Lokasi yang keluar dari batas papan, melewati celah tengah, atau bertabrakan dengan komponen yang sudah dipasang akan ditolak.
