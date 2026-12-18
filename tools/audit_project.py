@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 23' in gradle and 'versionName = "1.7.0"' in gradle,
-            "Android project version should be 1.7.0")
+    require('versionCode = 24' in gradle and 'versionName = "1.8.0"' in gradle,
+            "Android project version should be 1.8.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -267,11 +267,23 @@ def audit_android_and_docs() -> None:
     require("runDemo()" in scene3d and "updateOutputs()" in scene3d and "servoAngle" in scene3d,
             "Interactive 3D component simulation behavior is missing")
     sketch_engine = read("app/src/main/java/id/noval/robotlab/ArduinoSketchEngine.kt")
+    pwm_model = read("app/src/main/java/id/noval/robotlab/NovalPwmModel.kt")
+    pwm_tests = read("app/src/test/java/id/noval/robotlab/NovalPwmModelTest.kt")
     sketch_ui = read("app/src/main/java/id/noval/robotlab/ArduinoSketchActivity.kt")
     require("scopes.descendingIterator()" in sketch_engine and "scopes.reversed()" not in sketch_engine,
             "Sketch scope traversal must remain compatible with minSdk 24")
     require(".ArduinoSketchActivity" in manifest and "SketchRuntimeSession" in sketch_ui,
             "Native Arduino sketch IDE activity is missing")
+    for marker in ("RESOLUTION_BITS = 8", "MAX_DUTY = 255", "fun dutyFraction", "fun dutyPercent", "fun mixRgb"):
+        require(marker in pwm_model, f"PWM model missing: {marker}")
+    for marker in ("dutyFractionClampsAndMapsTheFullEightBitRange",
+                   "dutyPercentRoundsToWholePercent",
+                   "mixedColorUsesOffColorAtZeroDuty",
+                   "mixedColorUsesFullColorAtMaximumDuty",
+                   "mixedColorProducesIntermediateChannelsAtHalfDuty"):
+        require(marker in pwm_tests, f"PWM regression test missing: {marker}")
+    require("pwmValues.remove(pin)" in sketch_engine,
+            "Pin mode and digital writes must clear stale PWM duty values")
     for api in ("fun setup()", "fun loopOnce()", "digitalWrite", "digitalRead", "pulseIn",
                 "Serial.println", "servoWrite", "delayMicroseconds", "ForStmt", "IfStmt",
                 "requireOutputGpio", "device_sensor_connected", "pulseWidth >= 10L",
@@ -353,17 +365,22 @@ def audit_android_and_docs() -> None:
     require("publishElectricalModel()" in scene3d and "device_sensor_connected" in scene3d
             and "device_led_direct_connected" in scene3d,
             "Sketch outputs must be gated by the actual 3D circuit connection model")
-    require("gpio25High" in scene3d and "device_buzzer_connected" in scene3d
-            and "device_servo_connected" in scene3d,
-            "3D renderer must map each output GPIO to its matching connected component")
+    require("gpio25High" in scene3d and "gpio27High" in scene3d
+            and "NovalPwmModel.dutyFraction" in scene3d and "ledBrightness" in scene3d
+            and "NovalPwmModel.mixRgb" in scene3d,
+            "3D LED renderer must map live PWM duty to average LED brightness")
+    require("device_buzzer_connected" in scene3d and "device_servo_connected" in scene3d,
+            "3D renderer must map buzzer and servo GPIOs to their connected components")
     require("ACTION_CREATE_DOCUMENT" in sketch_ui and "NOVAL_Sketch.ino" in sketch_ui,
             "Sketch source .ino export is missing")
     require("SIMULASI GPIO" in sketch_ui and "Xtensa compiler" in sketch_engine,
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.7.0" in readme,
-            "README version mismatch")
+    require("Current development stage: 1.8.0" in readme
+            and "Visualisasi PWM 8-bit" in readme
+            and "Batas PWM v1.8.0" in readme,
+            "README v1.8.0 PWM documentation/version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")
     require("FLASH ESP32" in readme and "USB OTG" in readme and "Build ESP32 firmware" in readme,
