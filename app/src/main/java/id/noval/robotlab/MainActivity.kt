@@ -47,6 +47,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private val wires = mutableListOf<Wire>()
     private val resistorPlacements = mutableListOf<ResistorPlacement>()
     private var placingResistorValue: String? = null
+    private var placingResistorId: String? = null
     private var resistorFirstHole: String? = null
     private var selected: String? = null
     private var scrollY = 0f
@@ -63,6 +64,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private var distanceCm = 45
     private var servoAngle = 0
     private var buzzerActive = false
+    private var ledActive = false
+    private var buttonPressed = false
     private var simulationRunning = false
     private var simulationError = false
     private var oledLine1 = "NOVAL SIAP"
@@ -106,7 +109,14 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         ), 126f),
         Module("SUPLAI REGULATED DC 5V", "Catu eksternal servo • GND wajib disatukan dengan ESP32", listOf(
             Terminal("ext5-vcc", "+5V", "power"), Terminal("ext5-gnd", "GND", "ground")
-        ), 116f)
+        ), 116f),
+        Module("LED INDIKATOR 5MM", "GPIO25 → R3 1kΩ → anoda • katoda → GND", listOf(
+            Terminal("led-anode", "ANODA +", "signal"), Terminal("led-cathode", "KATODA −", "ground")
+        ), 126f),
+        Module("TACTILE PUSH BUTTON 4-KAKI", "A1–A2 satu kontak • B1–B2 kontak lawan", listOf(
+            Terminal("btn-a1", "A1", "signal"), Terminal("btn-a2", "A2", "signal"),
+            Terminal("btn-b1", "B1", "signal"), Terminal("btn-b2", "B2", "signal")
+        ), 126f)
     )
 
     // Required electrical nets. Breadboard holes on one internal metal strip resolve to one node.
@@ -171,7 +181,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, rect(14f, 11f, 54f, 51f), 12f, cyan)
         centerTxt(c, "N", rect(14f, 11f, 54f, 51f), 22f, Color.rgb(5, 25, 35))
         txt(c, "NOVAL ROBOT LAB", 64f, 29f, 16f, text, true)
-        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.4", 64f, 45f, 9f, muted)
+        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.5.0", 64f, 45f, 9f, muted)
         txt(c, "BETA", screenW - 49f, 34f, 10f, cyan, true)
     }
 
@@ -265,14 +275,18 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         txt(c, "BREADBOARD MINI • 15 KOLOM / 10 BARIS", x + 12f, y + 20f, 8.5f, Color.rgb(49, 66, 71), true)
         txt(c, "A–E / F–J: 5 LUBANG TIAP KOLOM TERHUBUNG", x + 12f, y + 35f, 6f, Color.rgb(96, 109, 106))
 
-        val r1 = rect(x + w - 166f, y + 7f, x + w - 88f, y + 29f)
-        val r2 = rect(x + w - 82f, y + 7f, x + w - 7f, y + 29f)
+        val r1 = rect(x + w - 229f, y + 7f, x + w - 158f, y + 29f)
+        val r2 = rect(x + w - 153f, y + 7f, x + w - 82f, y + 29f)
+        val r3 = rect(x + w - 77f, y + 7f, x + w - 7f, y + 29f)
         breadboardButtonRects["place-r1"] = r1
         breadboardButtonRects["place-r2"] = r2
-        rr(c, r1, 6f, if (placingResistorValue == "1kΩ") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
-        rr(c, r2, 6f, if (placingResistorValue == "2kΩ") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
-        centerTxt(c, "PASANG 1kΩ", r1, 7f, Color.rgb(33, 48, 52))
-        centerTxt(c, "PASANG 2kΩ", r2, 7f, Color.rgb(33, 48, 52))
+        breadboardButtonRects["place-r3"] = r3
+        rr(c, r1, 6f, if (placingResistorId == "R1") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
+        rr(c, r2, 6f, if (placingResistorId == "R2") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
+        rr(c, r3, 6f, if (placingResistorId == "R3") Color.rgb(219, 157, 79) else Color.rgb(193, 203, 198), Color.rgb(138, 151, 145))
+        centerTxt(c, "R1 1kΩ", r1, 7f, Color.rgb(33, 48, 52))
+        centerTxt(c, "R2 2kΩ", r2, 7f, Color.rgb(33, 48, 52))
+        centerTxt(c, "R3 1kΩ", r3, 7f, Color.rgb(33, 48, 52))
 
         val gridLeft = x + 39f
         val gridRight = x + w - 25f
@@ -359,7 +373,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             }
         }
         if (placingResistorValue != null) {
-            txt(c, "PILIH 2 LUBANG UNTUK $placingResistorValue", x + 12f, y + h - 16f, 7f, Color.rgb(150, 89, 31), true)
+            txt(c, "PILIH 2 LUBANG UNTUK $placingResistorId $placingResistorValue", x + 12f, y + h - 16f, 7f, Color.rgb(150, 89, 31), true)
         }
     }
 
@@ -400,6 +414,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val allIds = mutableSetOf<String>()
         wires.forEach { allIds.add(it.from); allIds.add(it.to) }
         requiredNets.forEach { allIds.addAll(it.second) }
+        allIds.addAll(modules.flatMap { module -> module.terminals.map { it.id } })
+        allIds.addAll(listOf("esp-GPIO25", "esp-GPIO33"))
         // Register every actual terminal on the mini breadboard.
         for (column in 1..15) {
             listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J").forEach { row ->
@@ -440,6 +456,10 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         }
         // Multiple GND header pins on the same ESP32 DevKit PCB are internally common.
         join("esp-GND", "esp-GND2")
+        // The duplicate pins on each side of a 4-leg tactile switch are internally common.
+        // The normally-open contact between the two sides is not joined during validation.
+        join("btn-a1", "btn-a2")
+        join("btn-b1", "btn-b2")
         // Jumper wires make the two endpoints electrically continuous.
         wires.forEach { join(it.from, it.to) }
         return allIds.associateWith { root(it) }
@@ -448,16 +468,61 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private fun isConnected(roots: Map<String, String>, a: String, b: String): Boolean =
         (roots[a] ?: a) == (roots[b] ?: b)
 
+    private fun activeOptionalNets(roots: Map<String, String>): List<Pair<String, List<String>>> {
+        val extra = mutableListOf<Pair<String, List<String>>>()
+        val ledRequested = resistorPlacements.any { it.id == "R3" } ||
+            wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
+        if (ledRequested) {
+            val r3 = resistorPlacements.firstOrNull { it.id == "R3" && it.value == "1kΩ" }
+            if (r3 != null && breadboardNode(r3.firstHole) != breadboardNode(r3.secondHole)) {
+                val options = listOf(
+                    listOf(r3.firstHole, r3.secondHole),
+                    listOf(r3.secondHole, r3.firstHole)
+                )
+                fun score(option: List<String>): Int {
+                    var result = 0
+                    if (isConnected(roots, "esp-GPIO25", option[0])) result++
+                    if (isConnected(roots, option[1], "led-anode")) result++
+                    return result
+                }
+                val best = options.maxByOrNull { score(it) }
+                if (best != null) {
+                    extra.add("LED DRIVER / GPIO25" to listOf("esp-GPIO25", best[0]))
+                    extra.add("LED ANODE / R3 OUTPUT" to listOf(best[1], "led-anode"))
+                }
+            }
+        }
+        val buttonRequested = wires.any { it.from.startsWith("btn-") || it.to.startsWith("btn-") }
+        if (buttonRequested) {
+            extra.add("BUTTON INPUT / GPIO33" to listOf("esp-GPIO33", "btn-a1"))
+        }
+        return extra
+    }
+
     private fun validateCircuit(): CircuitValidation {
         val roots = buildConnectivity()
         val resistorIssues = mutableListOf<String>()
         val r1 = resistorPlacements.firstOrNull { it.id == "R1" && it.value == "1kΩ" }
         val r2 = resistorPlacements.firstOrNull { it.id == "R2" && it.value == "2kΩ" }
+        val r3 = resistorPlacements.firstOrNull { it.id == "R3" }
+        val ledRequested = resistorPlacements.any { it.id == "R3" } ||
+            wires.any { it.from.startsWith("led-") || it.to.startsWith("led-") }
+        val buttonRequested = wires.any { it.from.startsWith("btn-") || it.to.startsWith("btn-") }
 
         if (r1 == null) resistorIssues.add("Resistor R1 1kΩ belum dipasang.")
         if (r2 == null) resistorIssues.add("Resistor R2 2kΩ belum dipasang.")
         if (resistorPlacements.count { it.id == "R1" } > 1) resistorIssues.add("R1 terpasang lebih dari satu kali.")
         if (resistorPlacements.count { it.id == "R2" } > 1) resistorIssues.add("R2 terpasang lebih dari satu kali.")
+        if (ledRequested) {
+            if (r3 == null) resistorIssues.add("Resistor R3 1kΩ seri LED belum dipasang.")
+            else {
+                if (r3.value != "1kΩ") resistorIssues.add("Nilai R3 untuk LED harus 1kΩ pada latihan ini.")
+                if (breadboardNode(r3.firstHole) == breadboardNode(r3.secondHole)) {
+                    resistorIssues.add("Kedua kaki R3 berada pada strip yang sama; resistor tersingkat.")
+                }
+            }
+            if (resistorPlacements.count { it.id == "R3" } > 1) resistorIssues.add("R3 terpasang lebih dari satu kali.")
+        }
 
         var dividerOption: List<String>? = null
         if (r1 != null && r2 != null) {
@@ -501,6 +566,17 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             netsForCheck.add("DIVIDER MIDPOINT / GPIO34" to listOf(option[1], option[2], "esp-GPIO34"))
         }
 
+        // LED cathode and the button ground-side contact join the existing common-GND network.
+        val commonGroundIndex = netsForCheck.indexOfFirst { it.first == "COMMON GND / OLED + BUZZER + SENSOR + SERVO" }
+        if (commonGroundIndex >= 0 && (ledRequested || buttonRequested)) {
+            val groundNet = netsForCheck[commonGroundIndex]
+            val extraGroundPins = mutableListOf<String>()
+            if (ledRequested) extraGroundPins.add("led-cathode")
+            if (buttonRequested) extraGroundPins.add("btn-b1")
+            netsForCheck[commonGroundIndex] = groundNet.first to (groundNet.second + extraGroundPins)
+        }
+        netsForCheck.addAll(activeOptionalNets(roots))
+
         val missing = netsForCheck.filter { (_, members) ->
             members.drop(1).any { !isConnected(roots, members.first(), it) }
         }.map { it.first }
@@ -530,8 +606,9 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val roots = buildConnectivity()
         val wireRootA = roots[wire.from] ?: wire.from
         val wireRootB = roots[wire.to] ?: wire.to
-        val touchedNets = requiredNets.indices.filter { index ->
-            requiredNets[index].second.any { member ->
+        val activeNets = requiredNets + activeOptionalNets(roots)
+        val touchedNets = activeNets.indices.filter { index ->
+            activeNets[index].second.any { member ->
                 val root = roots[member] ?: member
                 root == wireRootA || root == wireRootB
             }
@@ -570,21 +647,32 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         txt(c, if (buzzerActive) "AKTIF" else "MATI", 103f, 758f, 10f, if (buzzerActive) yellow else muted, true)
         simButton(c, "buzzer-toggle", if (buzzerActive) "MATIKAN" else "NYALAKAN", w - 133f, 739f, w - 24f, 771f, Color.rgb(52, 72, 94))
 
-        rr(c, rect(16f, 791f, w - 16f, 964f), 12f, Color.rgb(9, 16, 27), border)
-        txt(c, "LOGIKA DEMO ARDUINO", 28f, 816f, 10f, cyan, true)
-        txt(c, "if (distanceCm < 20) {", 28f, 842f, 10f, text)
-        txt(c, "  servo.write(90);", 28f, 861f, 10f, text)
-        txt(c, "  digitalWrite(BUZZER, HIGH);", 28f, 880f, 10f, text)
-        txt(c, "} else {", 28f, 899f, 10f, text)
-        txt(c, "  servo.write(0);", 28f, 918f, 10f, text)
-        txt(c, "  digitalWrite(BUZZER, LOW);", 28f, 937f, 10f, text)
-        txt(c, "}", 28f, 954f, 10f, text)
+        rr(c, rect(16f, 791f, w - 16f, 896f), 12f, panel, border)
+        txt(c, "INPUT DIGITAL & LED INDIKATOR", 28f, 816f, 10f, cyan, true)
+        fill(if (ledActive) Color.rgb(248, 190, 54) else Color.rgb(78, 91, 108))
+        c.drawCircle(39f, 852f, 9f, p)
+        stroke(if (ledActive) Color.rgb(255, 224, 130) else Color.rgb(126, 140, 157), 1.5f)
+        c.drawCircle(39f, 852f, 10.5f, p)
+        txt(c, if (ledActive) "LED ON" else "LED OFF", 57f, 856f, 10f, if (ledActive) yellow else muted, true)
+        txt(c, "TOMBOL GPIO33", w * .48f, 842f, 8f, muted, true)
+        simButton(c, "button-toggle", if (buttonPressed) "LEPASKAN" else "TEKAN", w - 119f, 850f, w - 24f, 883f, Color.rgb(52, 72, 94))
+        txt(c, "INPUT_PULLUP • ditekan = LOW", 28f, 881f, 8f, muted)
 
-        rr(c, rect(16f, 976f, w - 16f, 1058f), 12f, if (simulationRunning) Color.rgb(15, 49, 45) else panel, if (simulationRunning) Color.rgb(35, 128, 98) else border)
-        txt(c, if (simulationRunning) "DEMO DIJALANKAN" else "STATUS SIMULASI", 28f, 1002f, 10f, if (simulationRunning) green else muted, true)
-        txt(c, simulationLog.take(52), 28f, 1027f, 10f, text)
-        txt(c, "Catatan: demo perilaku aplikasi, bukan eksekusi sketch C++.", 28f, 1045f, 8f, muted)
-        contentHeight = 1090f
+        rr(c, rect(16f, 908f, w - 16f, 1081f), 12f, Color.rgb(9, 16, 27), border)
+        txt(c, "LOGIKA DEMO ARDUINO", 28f, 933f, 10f, cyan, true)
+        txt(c, "if (distanceCm < 20) {", 28f, 959f, 10f, text)
+        txt(c, "  servo.write(90);", 28f, 978f, 10f, text)
+        txt(c, "  digitalWrite(BUZZER, HIGH);", 28f, 997f, 10f, text)
+        txt(c, "} else {", 28f, 1016f, 10f, text)
+        txt(c, "  servo.write(0);", 28f, 1035f, 10f, text)
+        txt(c, "  digitalWrite(BUZZER, LOW);", 28f, 1054f, 10f, text)
+        txt(c, "}", 28f, 1071f, 10f, text)
+
+        rr(c, rect(16f, 1093f, w - 16f, 1175f), 12f, if (simulationRunning) Color.rgb(15, 49, 45) else panel, if (simulationRunning) Color.rgb(35, 128, 98) else border)
+        txt(c, if (simulationRunning) "DEMO DIJALANKAN" else "STATUS SIMULASI", 28f, 1119f, 10f, if (simulationRunning) green else muted, true)
+        txt(c, simulationLog.take(52), 28f, 1144f, 10f, text)
+        txt(c, "Catatan: demo Kotlin, bukan eksekusi sketch C++.", 28f, 1162f, 8f, muted)
+        contentHeight = 1205f
     }
 
     private fun simButton(c: Canvas, id: String, label: String, l: Float, t: Float, r: Float, b: Float, color: Int) {
@@ -608,16 +696,18 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         }
         simulationError = false
         simulationRunning = true
-        if (distanceCm < 20) {
+        val obstacleDetected = distanceCm < 20
+        ledActive = obstacleDetected || buttonPressed
+        if (obstacleDetected) {
             servoAngle = 90
             buzzerActive = true
             oledLine1 = "HALANGAN!"
-            simulationLog = "Jarak $distanceCm cm: servo buka, buzzer aktif."
+            simulationLog = "Jarak $distanceCm cm: servo buka, buzzer dan LED aktif."
         } else {
             servoAngle = 0
             buzzerActive = false
-            oledLine1 = "JALUR AMAN"
-            simulationLog = "Jarak $distanceCm cm: servo tutup, buzzer mati."
+            oledLine1 = if (buttonPressed) "TOMBOL AKTIF" else "JALUR AMAN"
+            simulationLog = if (buttonPressed) "Tombol GPIO33 ditekan: LED indikator ON." else "Jarak $distanceCm cm: servo tutup, buzzer mati."
         }
         oledLine2 = "Jarak: $distanceCm cm"
         statusMessage = simulationLog
@@ -775,6 +865,29 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 rr(c, rect(board.right - 18f, board.top + 5f, board.right - 3f, board.bottom - 5f), 2f, Color.rgb(199, 144, 49), Color.rgb(235, 189, 92))
                 txt(c, "DC 5V", board.left + 22f, board.centerY() + 3f, 7f, Color.WHITE, true)
             }
+            key.startsWith("LED INDIKATOR") -> {
+                val cx = x + w / 2f
+                val cy = y + 68f
+                stroke(Color.rgb(181, 192, 198), 2f)
+                c.drawLine(cx - 7f, cy + 10f, cx - 12f, y + m.height - 35f, p)
+                c.drawLine(cx + 7f, cy + 10f, cx + 12f, y + m.height - 35f, p)
+                fill(if (ledActive) Color.rgb(255, 205, 67) else Color.rgb(178, 54, 51))
+                c.drawCircle(cx, cy, 13f, p)
+                stroke(Color.rgb(255, 227, 166), 1.5f); c.drawCircle(cx, cy, 13f, p)
+                fill(Color.argb(150, 255, 255, 255)); c.drawCircle(cx - 4f, cy - 5f, 3f, p)
+                txt(c, if (ledActive) "MENYALA" else "LED 5MM", cx - 23f, cy + 25f, 6f, muted, true)
+            }
+            key.startsWith("TACTILE PUSH BUTTON") -> {
+                val board = rect(x + w * .34f, y + 48f, x + w * .66f, y + m.height - 42f)
+                rr(c, board, 5f, Color.rgb(65, 72, 81), Color.rgb(142, 153, 163))
+                rr(c, rect(board.centerX() - 16f, board.top + 3f, board.centerX() + 16f, board.bottom - 3f), 5f, Color.rgb(185, 58, 54), Color.rgb(235, 123, 109))
+                fill(Color.rgb(239, 143, 124)); c.drawCircle(board.centerX(), board.centerY(), 5f, p)
+                stroke(Color.rgb(187, 196, 200), 2f)
+                val leadXs = listOf(x + w * .35f, x + w * .43f, x + w * .57f, x + w * .65f)
+                leadXs.forEach { lx -> c.drawLine(lx, board.bottom, lx, y + m.height - 30f, p) }
+                txt(c, "A", board.left - 3f, board.bottom + 7f, 6f, muted, true)
+                txt(c, "B", board.right - 4f, board.bottom + 7f, 6f, muted, true)
+            }
         }
     }
 
@@ -833,9 +946,9 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             }
         }
         val resistorTop = y + 19f + max(1, wires.size) * 31f
-        txt(c, "RESISTOR PADA BREADBOARD  •  ${resistorPlacements.size}/2", 16f, resistorTop, 10f, cyan, true)
+        txt(c, "RESISTOR PADA BREADBOARD  •  ${resistorPlacements.size}/3", 16f, resistorTop, 10f, cyan, true)
         if (resistorPlacements.isEmpty()) {
-            txt(c, "Pilih PASANG 1kΩ atau PASANG 2kΩ di papan.", 16f, resistorTop + 19f, 9f, muted)
+            txt(c, "Pilih R1 1kΩ, R2 2kΩ, atau R3 1kΩ di papan.", 16f, resistorTop + 19f, 9f, muted)
         } else {
             resistorPlacements.forEachIndexed { index, placement ->
                 val rowY = resistorTop + 7f + index * 27f
@@ -857,7 +970,10 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         id == "servo-vcc" -> "SERVO 5V"; id == "servo-gnd" -> "SERVO GND"
         id == "servo-sig" -> "SERVO SIG"; id == "buzz-vcc" -> "BUZZER VCC"
         id == "buzz-gnd" -> "BUZZER GND"; id == "buzz-sig" -> "BUZZER IN"
-        id == "ext5-vcc" -> "SUPLAI +5V"; id == "ext5-gnd" -> "SUPLAI GND"; else -> id
+        id == "ext5-vcc" -> "SUPLAI +5V"; id == "ext5-gnd" -> "SUPLAI GND"
+        id == "led-anode" -> "LED ANODA"; id == "led-cathode" -> "LED KATODA"
+        id == "btn-a1" -> "TOMBOL A1"; id == "btn-a2" -> "TOMBOL A2"
+        id == "btn-b1" -> "TOMBOL B1"; id == "btn-b2" -> "TOMBOL B2"; else -> id
     }
 
     private fun wireColor(w: Wire): Int {
@@ -867,6 +983,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             both.contains("vcc") || both.contains("3v3") || both.contains("vin5v") || both.contains("plus") -> Color.rgb(205, 67, 65)
             both.contains("echo") -> Color.rgb(239, 154, 76)
             both.contains("servo") || both.contains("gpio18") -> Color.rgb(184, 131, 231)
+            both.contains("led-") -> Color.rgb(237, 180, 61)
+            both.contains("btn-") || both.contains("gpio33") -> Color.rgb(91, 190, 143)
             else -> Color.rgb(54, 183, 230)
         }
     }
@@ -884,6 +1002,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                         when {
                             placingResistorValue != null -> {
                                 placingResistorValue = null
+                                placingResistorId = null
                                 resistorFirstHole = null
                                 statusMessage = "Pemasangan resistor dibatalkan."
                             }
@@ -911,10 +1030,10 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                 else -> {
                     if (activeTab == 0) {
                         wires.clear(); resistorPlacements.clear(); selected = null
-                        placingResistorValue = null; resistorFirstHole = null
+                        placingResistorValue = null; placingResistorId = null; resistorFirstHole = null
                         checked = false; passed = false; statusMessage = "Kabel dan resistor breadboard direset."
                     } else {
-                        distanceCm = 45; servoAngle = 0; buzzerActive = false; simulationRunning = false; simulationError = false
+                        distanceCm = 45; servoAngle = 0; buzzerActive = false; ledActive = false; buttonPressed = false; simulationRunning = false; simulationError = false
                         oledLine1 = "NOVAL SIAP"; oledLine2 = "Jarak: 45 cm"
                         simulationLog = "Simulasi direset."
                         statusMessage = simulationLog
@@ -934,18 +1053,31 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         if (activeTab == 1) {
             val action = simButtonRects.entries.firstOrNull { hit(it.value, x, contentY) }?.key
             when (action) {
-                "distance-minus" -> { distanceCm = (distanceCm - 5).coerceAtLeast(5); simulationRunning = false; simulationError = false; oledLine1 = "INPUT DIUBAH"; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; statusMessage = simulationLog; invalidate(); return }
-                "distance-plus" -> { distanceCm = (distanceCm + 5).coerceAtMost(200); simulationRunning = false; simulationError = false; oledLine1 = "INPUT DIUBAH"; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; statusMessage = simulationLog; invalidate(); return }
+                "distance-minus" -> { distanceCm = (distanceCm - 5).coerceAtLeast(5); ledActive = distanceCm < 20 || buttonPressed; simulationRunning = false; simulationError = false; oledLine1 = "INPUT DIUBAH"; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; statusMessage = simulationLog; invalidate(); return }
+                "distance-plus" -> { distanceCm = (distanceCm + 5).coerceAtMost(200); ledActive = distanceCm < 20 || buttonPressed; simulationRunning = false; simulationError = false; oledLine1 = "INPUT DIUBAH"; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; statusMessage = simulationLog; invalidate(); return }
                 "servo-toggle" -> { servoAngle = if (servoAngle == 0) 90 else 0; simulationRunning = false; simulationLog = "Uji manual servo: $servoAngle derajat."; statusMessage = simulationLog; invalidate(); return }
                 "buzzer-toggle" -> { buzzerActive = !buzzerActive; simulationRunning = false; simulationLog = if (buzzerActive) "Buzzer virtual diaktifkan." else "Buzzer virtual dimatikan."; statusMessage = simulationLog; invalidate(); return }
+                "button-toggle" -> {
+                    buttonPressed = !buttonPressed
+                    ledActive = distanceCm < 20 || buttonPressed
+                    simulationRunning = false
+                    simulationError = false
+                    oledLine1 = if (buttonPressed) "TOMBOL DITEKAN" else if (distanceCm < 20) "HALANGAN!" else "JALUR AMAN"
+                    oledLine2 = if (buttonPressed) "GPIO33: LOW" else "GPIO33: HIGH"
+                    simulationLog = if (buttonPressed) "Tombol GPIO33 ditekan; LED indikator ON." else "Tombol dilepas; input GPIO33 HIGH."
+                    statusMessage = simulationLog
+                    invalidate()
+                    return
+                }
             }
         }
         breadboardButtonRects.entries.firstOrNull { hit(it.value, x, contentY) }?.let { entry ->
-            placingResistorValue = if (entry.key == "place-r1") "1kΩ" else "2kΩ"
+            placingResistorId = entry.key.removePrefix("place-").uppercase()
+            placingResistorValue = if (entry.key == "place-r2") "2kΩ" else "1kΩ"
             resistorFirstHole = null
             selected = null
             checked = false
-            statusMessage = "Pilih dua lubang pada kelompok yang berbeda untuk memasang resistor $placingResistorValue."
+            statusMessage = "Pilih dua lubang berbeda untuk memasang $placingResistorId $placingResistorValue."
             invalidate()
             return
         }
@@ -966,11 +1098,13 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                     statusMessage = "Tidak valid: kedua kaki resistor tidak boleh berada pada strip yang sama."
                     resistorFirstHole = null
                 } else {
-                    val id = if (placingResistorValue == "1kΩ") "R1" else "R2"
+                    val id = placingResistorId ?: "R1"
+                    val value = placingResistorValue ?: "1kΩ"
                     resistorPlacements.removeAll { it.id == id }
-                    resistorPlacements.add(ResistorPlacement(id, placingResistorValue!!, first, tappedBreadboardHole))
-                    statusMessage = "$id ${placingResistorValue} dipasang pada breadboard."
+                    resistorPlacements.add(ResistorPlacement(id, value, first, tappedBreadboardHole))
+                    statusMessage = "$id $value dipasang pada breadboard."
                     placingResistorValue = null
+                    placingResistorId = null
                     resistorFirstHole = null
                 }
             }
