@@ -20,10 +20,11 @@ internal class NovalSimulationClock(
 
     fun advanceMicros(delta: Long) {
         val safeDelta = delta.coerceAtLeast(0L)
-        explicitMicros = if (Long.MAX_VALUE - explicitMicros < safeDelta) {
+        val current = micros()
+        explicitMicros = if (Long.MAX_VALUE - current < safeDelta) {
             Long.MAX_VALUE
         } else {
-            explicitMicros + safeDelta
+            current + safeDelta
         }
     }
 
