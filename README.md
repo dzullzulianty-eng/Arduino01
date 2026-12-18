@@ -13,7 +13,21 @@ NOVAL Robot Lab is a native Android project for learning to assemble an ESP32-WR
 - OLED-like status display and a simple simulation log.
 
 ### Important distinction
-The in-app **RUN DEMO** runs the built-in Kotlin behavior model. It does not compile or execute arbitrary Arduino C++ sketches and is not a cycle-accurate ESP32 emulator. A real Arduino sketch is included separately under examples/ESP32_NOVAL_ObstacleDemo/ so it can be opened in Arduino IDE or adapted for Wokwi. The long-term goal is to connect a proper MCU simulation engine rather than describe this demo as real firmware execution.
+The in-app **RUN DEMO** runs the built-in Kotlin behavior model. It does not compile or execute arbitrary Arduino C++ sketches and is not a cycle-accurate ESP32 emulator. A real Arduino sketch is included separately under examples/ESP32_NOVAL_ObstacleDemo/ so it can be opened in Arduino IDE or adapted for Wokwi. The native app's Kotlin demo is intentionally labeled as a behavior demo, not real firmware execution. For actual ESP32 Arduino firmware execution, the repository now also includes a separate Wokwi project in the wokwi/ folder.
+
+
+## Run actual ESP32 firmware with Wokwi
+
+The repository includes a Wokwi project with an ESP32 DevKit V1, HC-SR04 sensor, SSD1306 OLED, servo, buzzer, and an ECHO voltage-divider network:
+
+- Project instructions: wokwi/README.md
+- Circuit: wokwi/diagram.json
+- Arduino firmware: wokwi/sketch.ino
+- Libraries: wokwi/libraries.txt
+
+Open Wokwi in Chrome on Android, create a new ESP32 project, and replace its diagram/sketch files with the versions in the wokwi/ folder. Install the listed libraries, then press Run. The HC-SR04 part can be selected during simulation to change its virtual distance.
+
+Wokwi documents ESP32 Arduino Core simulation and these virtual components; see the [ESP32 simulation guide](https://docs.wokwi.com/guides/esp32), [diagram format](https://docs.wokwi.com/diagram-format), [HC-SR04 part](https://docs.wokwi.com/parts/wokwi-hc-sr04), [SSD1306 part](https://docs.wokwi.com/parts/board-ssd1306), [servo part](https://docs.wokwi.com/parts/wokwi-servo), and [buzzer part](https://docs.wokwi.com/parts/wokwi-buzzer).
 
 ## Example Arduino firmware
 
