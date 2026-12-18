@@ -39,11 +39,17 @@ class ArduinoSketchActivity : Activity() {
             if (::lcdPreview.isInitialized) lcdPreview.refresh()
             if (::liveMonitor.isInitialized) liveMonitor.text = NovalLiveMonitor.render(prefs)
             if (::status.isInitialized) {
-                status.text = if (SketchRuntimeSession.isRunning()) {
-                    "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
-                } else if (status.text.toString().startsWith("RUNNING")) {
-                    "STOPPED • Output virtual dikembalikan ke LOW."
-                } else status.text
+                val runtimeStatus = prefs.getString("sketch_runtime_status", "") ?: ""
+                status.text = when {
+                    SketchRuntimeSession.isRunning() ->
+                        "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
+                    runtimeStatus.startsWith("ERROR") -> runtimeStatus
+                    runtimeStatus.startsWith("STOPPED") &&
+                        (status.text.toString().startsWith("RUNNING") ||
+                            status.text.toString().startsWith("SKETCH DIJADWALKAN")) -> runtimeStatus
+                    runtimeStatus.startsWith("STARTING") -> runtimeStatus
+                    else -> status.text
+                }
             }
             handler.postDelayed(this, 350L)
         }
