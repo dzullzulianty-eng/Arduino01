@@ -20,6 +20,14 @@ class NovalServoModelTest {
     }
 
     @Test
+    fun servoControlPulseRepeatsEveryTwentyMilliseconds() {
+        assertTrue(NovalServoModel.signalHighAt(90, 0L))
+        assertTrue(NovalServoModel.signalHighAt(90, 1_499L))
+        assertFalse(NovalServoModel.signalHighAt(90, 1_500L))
+        assertTrue(NovalServoModel.signalHighAt(90, 20_000L))
+    }
+
+    @Test
     fun pulseWidthConvertsBackToClampedAngle() {
         assertEquals(0.0, NovalServoModel.angleFromPulseWidthMicros(100), 0.0)
         assertEquals(90.0, NovalServoModel.angleFromPulseWidthMicros(1_500), 1e-9)
