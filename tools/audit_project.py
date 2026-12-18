@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 24' in gradle and 'versionName = "1.8.0"' in gradle,
-            "Android project version should be 1.8.0")
+    require('versionCode = 25' in gradle and 'versionName = "1.9.0"' in gradle,
+            "Android project version should be 1.9.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -242,8 +242,12 @@ def audit_android_and_docs() -> None:
             "ESP32 ROM flash erase size must not overlap the next 16 KiB image block")
     require("arduino-cli compile" in firmware_workflow and "esp32:esp32:esp32" in firmware_workflow,
             "Real Arduino ESP32 compile workflow is missing")
-    require("path: build/esp32-bundle/*" in firmware_workflow,
-            "Firmware artifact must expose its manifest and image files at the ZIP root")
+    require("pull_request:" in firmware_workflow
+            and "branches: [\"main\"]" in firmware_workflow,
+            "Real ESP32 firmware build must run on pull requests before merge")
+    require("build/NOVAL-ESP32-Firmware.zip" in firmware_workflow
+            and "build/NOVAL-ESP32-Firmware.zip.sha256" in firmware_workflow,
+            "Firmware workflow must upload the ZIP package and its checksum for direct use in the Android flasher")
     require("pull_request:" in android_workflow,
             "Android compile checks must run for pull requests too")
     require("bootloader.bin" in firmware_packager and "partitions.bin" in firmware_packager,
@@ -269,6 +273,11 @@ def audit_android_and_docs() -> None:
     sketch_engine = read("app/src/main/java/id/noval/robotlab/ArduinoSketchEngine.kt")
     pwm_model = read("app/src/main/java/id/noval/robotlab/NovalPwmModel.kt")
     pwm_tests = read("app/src/test/java/id/noval/robotlab/NovalPwmModelTest.kt")
+    simulation_clock = read("app/src/main/java/id/noval/robotlab/NovalSimulationClock.kt")
+    loop_timing = read("app/src/main/java/id/noval/robotlab/NovalLoopTiming.kt")
+    hc_sr04_model = read("app/src/main/java/id/noval/robotlab/NovalHcSr04Model.kt")
+    gpio_model = read("app/src/main/java/id/noval/robotlab/NovalGpioLogic.kt")
+    simulation_tests = read("app/src/test/java/id/noval/robotlab/NovalSimulationModelsTest.kt")
     sketch_ui = read("app/src/main/java/id/noval/robotlab/ArduinoSketchActivity.kt")
     require("scopes.descendingIterator()" in sketch_engine and "scopes.reversed()" not in sketch_engine,
             "Sketch scope traversal must remain compatible with minSdk 24")
@@ -284,12 +293,59 @@ def audit_android_and_docs() -> None:
         require(marker in pwm_tests, f"PWM regression test missing: {marker}")
     require("pwmValues.remove(pin)" in sketch_engine,
             "Pin mode and digital writes must clear stale PWM duty values")
-    for api in ("fun setup()", "fun loopOnce()", "digitalWrite", "digitalRead", "pulseIn",
+    require("HandlerThread(\"NOVAL-SketchRuntime\")" in sketch_engine
+            and "Handler(workerThread.looper)" in sketch_engine
+            and "Handler(Looper.getMainLooper())" not in sketch_engine,
+            "Sketch runtime must execute on its dedicated worker thread, not Android UI thread")
+    require("setupDelay" in sketch_engine and "handler.postDelayed(loopTask" in sketch_engine
+            and "requestedGeneration" in sketch_engine,
+            "Sketch setup delays and cancellation generation must be honored")
+    require("sketch_runtime_status" in sketch_engine and "setup() selesai pada worker simulasi" in sketch_engine
+            and "runtimeStatus.startsWith(\"ERROR\")" in sketch_ui
+            and "runtimeStatus.startsWith(\"STARTING\")" in sketch_ui
+            and sketch_ui.index('runtimeStatus.startsWith("STARTING")') <
+                sketch_ui.index("SketchRuntimeSession.isRunning()"),
+            "Sketch editor must expose asynchronous STARTING/RUNNING/STOPPED/ERROR lifecycle in execution order")
+    require("NovalGpioLogic.initialLevel(normalized)" in sketch_engine,
+            "Sketch GPIO mode changes must initialize the correct pull/output logic level")
+    require("NovalHcSr04Model.measurePulseMicros" in sketch_engine
+            and 'getFloat(\n                "air_temp_c"' in sketch_engine,
+            "HC-SR04 pulse generation must use the physical timing model and selected air temperature")
+    for marker in ("fun reset()", "fun advanceMicros", "fun micros()", "fun millis()", "maxOf(wallMicros, explicitMicros)"):
+        require(marker in simulation_clock, f"Monotonic simulation clock missing: {marker}")
+    for marker in ("fun addMicros", "fun addMillis", "fun waitMillis",
+                   "blockedMicros / 1_000L", "maximumWaitMillis"):
+        require(marker in loop_timing, f"Precise loop timing accumulator missing: {marker}")
+    require("loopTiming.addMicros(elapsedMicros)" in sketch_engine
+            and "loopTiming.addMicros(microseconds)" in sketch_engine
+            and "loopTiming.addMillis(milliseconds)" in sketch_engine,
+            "delay and pulseIn time must accumulate at microsecond precision before scheduler rounding")
+    for marker in ("MIN_DISTANCE_CM = 2", "MAX_DISTANCE_CM = 400",
+                   "331.3 + 0.606 * temperatureC", "fun echoPulseMicros",
+                   "fun measurePulseMicros"):
+        require(marker in hc_sr04_model, f"HC-SR04 timing model missing: {marker}")
+    for marker in ('"INPUT_PULLUP" -> 1', '"INPUT_PULLDOWN" -> 0', '"OUTPUT" -> 0'):
+        require(marker in gpio_model, f"GPIO input/output defaults missing: {marker}")
+    for marker in ("clockStartsAtZeroAndTracksMonotonicWallTime",
+                   "explicitDelayAndWallTimeUseTheGreaterTimelineWithoutDoubleCounting",
+                   "clockIgnoresNegativeAdvanceAndSaturatesInsteadOfOverflowing",
+                   "hcSr04EchoWidthMatchesRoundTripTravelTimeAtTwentyCelsius",
+                   "hcSr04TimingChangesWithAirTemperature",
+                   "hcSr04RejectsOutOfRangeTargetsAndInvalidTemperatures",
+                   "hcSr04HonorsPulseInTimeout",
+                   "gpioModeInitialLevelsRespectPullupAndPulldown",
+                   "loopTimingAggregatesMicrosecondWaitsBeforeRounding",
+                   "loopTimingCombinesDelayAndPulseInTimeWithoutPerCallRounding",
+                   "loopTimingSaturatesAndCapsWorkerWait",
+                   "loopTimingResetClearsThePreviousInvocation"):
+        require(marker in simulation_tests, f"Simulation-model regression test missing: {marker}")
+    for api in ("fun setup(): Long", "fun loopOnce()", "digitalWrite", "digitalRead", "pulseIn",
                 "Serial.println", "servoWrite", "delayMicroseconds", "ForStmt", "IfStmt",
                 "requireOutputGpio", "device_sensor_connected", "pulseWidth >= 10L",
                 "override fun micros()", "analog_input_$pin", "INPUT_PULLDOWN",
-                "virtualMicros += timeout", '"millis" -> (io.micros() / 1_000L).toDouble()',
-                "maxOf(wallClockMicros, virtualMicros)"):
+                "simulationClock.advanceMicros(timeout)", '"millis" -> ((io.micros() / 1_000L) and 0xFFFF_FFFFL).toDouble()',
+                "ESP32 Arduino uses 32-bit unsigned long", "SystemClock.elapsedRealtimeNanos()",
+                "simulationClock.micros()"):
         require(api in sketch_engine, f"Sketch runtime API/grammar missing: {api}")
     electrical_model = read("app/src/main/java/id/noval/robotlab/NovalElectricalModel.kt")
     electrical_tests = read("app/src/test/java/id/noval/robotlab/NovalElectricalModelTest.kt")
@@ -369,6 +425,9 @@ def audit_android_and_docs() -> None:
             and "NovalPwmModel.dutyFraction" in scene3d and "ledBrightness" in scene3d
             and "NovalPwmModel.mixRgb" in scene3d,
             "3D LED renderer must map live PWM duty to average LED brightness")
+    require("MAX_DISTANCE_CM" in scene3d and "temperatureSlider" in scene3d
+            and 'putFloat("air_temp_c"' in scene3d,
+            "3D workbench must expose the 2–400 cm HC-SR04 distance and ambient temperature controls")
     require("device_buzzer_connected" in scene3d and "device_servo_connected" in scene3d,
             "3D renderer must map buzzer and servo GPIOs to their connected components")
     require("ACTION_CREATE_DOCUMENT" in sketch_ui and "NOVAL_Sketch.ino" in sketch_ui,
@@ -377,10 +436,10 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.8.0" in readme
-            and "Visualisasi PWM 8-bit" in readme
-            and "Batas PWM v1.8.0" in readme,
-            "README v1.8.0 PWM documentation/version mismatch")
+    require("Current development stage: 1.9.0" in readme
+            and "Runtime terpisah dan sensor HC-SR04 berbasis waktu" in readme
+            and "Batas real-time v1.9.0" in readme,
+            "README v1.9.0 runtime/sensor documentation/version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")
     require("FLASH ESP32" in readme and "USB OTG" in readme and "Build ESP32 firmware" in readme,

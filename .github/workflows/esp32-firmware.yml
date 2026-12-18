@@ -9,6 +9,14 @@ on:
       - "tools/package_esp32_firmware.py"
       - "wokwi/**"
       - ".github/workflows/esp32-firmware.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "examples/**/*.ino"
+      - "firmware/**/*.ino"
+      - "tools/package_esp32_firmware.py"
+      - "wokwi/**"
+      - ".github/workflows/esp32-firmware.yml"
   workflow_dispatch:
     inputs:
       sketch_directory:
@@ -76,6 +84,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NOVAL-ESP32-Firmware
-          path: build/esp32-bundle/*
+          path: |
+            build/NOVAL-ESP32-Firmware.zip
+            build/NOVAL-ESP32-Firmware.zip.sha256
           if-no-files-found: error
           retention-days: 30

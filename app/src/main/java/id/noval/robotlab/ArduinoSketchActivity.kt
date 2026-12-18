@@ -39,11 +39,17 @@ class ArduinoSketchActivity : Activity() {
             if (::lcdPreview.isInitialized) lcdPreview.refresh()
             if (::liveMonitor.isInitialized) liveMonitor.text = NovalLiveMonitor.render(prefs)
             if (::status.isInitialized) {
-                status.text = if (SketchRuntimeSession.isRunning()) {
-                    "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
-                } else if (status.text.toString().startsWith("RUNNING")) {
-                    "STOPPED • Output virtual dikembalikan ke LOW."
-                } else status.text
+                val runtimeStatus = prefs.getString("sketch_runtime_status", "") ?: ""
+                status.text = when {
+                    runtimeStatus.startsWith("ERROR") -> runtimeStatus
+                    runtimeStatus.startsWith("STARTING") -> runtimeStatus
+                    SketchRuntimeSession.isRunning() ->
+                        "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
+                    runtimeStatus.startsWith("STOPPED") &&
+                        (status.text.toString().startsWith("RUNNING") ||
+                            status.text.toString().startsWith("SKETCH DIJADWALKAN")) -> runtimeStatus
+                    else -> status.text
+                }
             }
             handler.postDelayed(this, 350L)
         }
@@ -171,7 +177,7 @@ class ArduinoSketchActivity : Activity() {
                     "LCD OLED 128x64: Adafruit_SSD1306 display.begin(), clearDisplay(), fillScreen(), setTextSize(), setTextColor(), setCursor(), print()/println(), drawPixel(), drawLine(), drawRect()/fillRect(), drawRoundRect()/fillRoundRect(), drawCircle()/fillCircle(), drawTriangle()/fillTriangle(), drawBitmap() (transparan atau latar), drawXBitmap(), invertDisplay(), lalu display.display(). millis() dapat dipakai untuk animasi.\n\n" +
                     "GPIO: pinMode(INPUT/INPUT_PULLUP/INPUT_PULLDOWN/OUTPUT), digitalWrite(), digitalRead().\n" +
                     "ADC/PWM: analogRead(), analogWrite(), ledcWrite(). ADC virtual dibaca dari nilai input pin; default 0. PWM 8-bit.\n" +
-                    "Waktu/sensor: delay(), delayMicroseconds(), millis(), micros(), pulseIn(). HC-SR04 GPIO26 TRIG / GPIO34 ECHO memakai pulsa TRIG minimal 10 µs.\n" +
+                    "Waktu/sensor: delay(), delayMicroseconds(), millis(), micros(), pulseIn() berjalan pada worker simulasi dengan jam monotonik; Android tetap bukan sistem real-time mikrodetik. HC-SR04 GPIO26 TRIG / GPIO34 ECHO memakai pulsa TRIG minimal 10 µs, jarak 2–400 cm, dan waktu suara menyesuaikan suhu udara pada panel 3D.\n" +
                     "Serial: Serial.begin(), print(), println().\n" +
                     "Listrik DC: solver nodal untuk resistor linear R1–R4, tegangan node, arus cabang, dan daya resistor. Jaringan tanpa referensi ditandai FLOATING; resistor yang terhubung ke node sama ditandai BYPASSED.\n" +
                     "Aktuator model NOVAL: Servo.attach()/write(), tone()/noTone(), oledPrint().\n" +

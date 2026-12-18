@@ -145,6 +145,10 @@ class Noval3DActivity : Activity() {
         }
         root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
 
+        val workspacePrefs = getSharedPreferences("noval_3d_workspace", MODE_PRIVATE)
+        val initialDistanceCm = workspacePrefs.getInt(
+            "distance_cm", 45
+        ).coerceIn(NovalHcSr04Model.MIN_DISTANCE_CM, NovalHcSr04Model.MAX_DISTANCE_CM)
         val distanceRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -152,17 +156,17 @@ class Noval3DActivity : Activity() {
             setBackgroundColor(Color.rgb(13, 24, 39))
         }
         val distanceLabel = TextView(this).apply {
-            text = "JARAK 45 cm"
+            text = "JARAK ${initialDistanceCm} cm"
             setTextColor(Color.WHITE)
             textSize = 10f
         }
         distanceRow.addView(distanceLabel, LinearLayout.LayoutParams(dp(90), dp(30)))
         val distanceSlider = SeekBar(this).apply {
-            max = 195
-            progress = 40
+            max = NovalHcSr04Model.MAX_DISTANCE_CM - NovalHcSr04Model.MIN_DISTANCE_CM
+            progress = initialDistanceCm - NovalHcSr04Model.MIN_DISTANCE_CM
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val cm = progress + 5
+                    val cm = progress + NovalHcSr04Model.MIN_DISTANCE_CM
                     distanceLabel.text = "JARAK ${cm} cm"
                     scene.setDistanceCm(cm)
                 }
@@ -173,6 +177,42 @@ class Noval3DActivity : Activity() {
         distanceRow.addView(distanceSlider, LinearLayout.LayoutParams(0, dp(30), 1f))
         root.addView(distanceRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
 
+        // The speed of sound changes with air temperature; this influences
+        // the simulated HC-SR04 ECHO pulse width just like a physical sensor.
+        val temperatureRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            setBackgroundColor(Color.rgb(13, 24, 39))
+        }
+        val initialAirTemperature = workspacePrefs.getFloat("air_temp_c", 20f).coerceIn(
+            NovalHcSr04Model.MIN_AIR_TEMPERATURE_C.toFloat(),
+            NovalHcSr04Model.MAX_AIR_TEMPERATURE_C.toFloat()
+        )
+        val temperatureLabel = TextView(this).apply {
+            text = "SUHU ${initialAirTemperature.toInt()}°C"
+            setTextColor(Color.WHITE)
+            textSize = 10f
+        }
+        temperatureRow.addView(temperatureLabel, LinearLayout.LayoutParams(dp(90), dp(30)))
+        val temperatureSlider = SeekBar(this).apply {
+            max = (NovalHcSr04Model.MAX_AIR_TEMPERATURE_C -
+                NovalHcSr04Model.MIN_AIR_TEMPERATURE_C).toInt()
+            progress = (initialAirTemperature -
+                NovalHcSr04Model.MIN_AIR_TEMPERATURE_C.toFloat()).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val celsius = progress + NovalHcSr04Model.MIN_AIR_TEMPERATURE_C.toInt()
+                    temperatureLabel.text = "SUHU ${celsius}°C"
+                    if (fromUser) workspacePrefs.edit().putFloat("air_temp_c", celsius.toFloat()).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        temperatureRow.addView(temperatureSlider, LinearLayout.LayoutParams(0, dp(30), 1f))
+        root.addView(temperatureRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)))
+
         // Adjustable ADC input for sketches that call analogRead(GPIO32).
         val adcRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -180,7 +220,6 @@ class Noval3DActivity : Activity() {
             setPadding(dp(8), 0, dp(8), 0)
             setBackgroundColor(Color.rgb(13, 24, 39))
         }
-        val workspacePrefs = getSharedPreferences("noval_3d_workspace", MODE_PRIVATE)
         val adcLabel = TextView(this).apply {
             text = "ADC32: " + workspacePrefs.getInt("analog_input_32", 0)
             setTextColor(Color.WHITE)
@@ -374,7 +413,9 @@ private class Noval3DRenderer(
     private var oledFrameBytes = ByteArray(1024)
 
     init {
-        distanceCm = preferences.getInt("distance_cm", 45).coerceIn(5, 200)
+        distanceCm = preferences.getInt("distance_cm", 45).coerceIn(
+            NovalHcSr04Model.MIN_DISTANCE_CM, NovalHcSr04Model.MAX_DISTANCE_CM
+        )
         loadState()
         publishElectricalModel()
     }
@@ -409,7 +450,9 @@ private class Noval3DRenderer(
     }
 
     @Synchronized fun setDistanceCm(value: Int) {
-        distanceCm = value.coerceIn(5, 200)
+        distanceCm = value.coerceIn(
+            NovalHcSr04Model.MIN_DISTANCE_CM, NovalHcSr04Model.MAX_DISTANCE_CM
+        )
         preferences.edit().putInt("distance_cm", distanceCm).apply()
         oledLine2 = "Jarak: ${distanceCm} cm"
         if (simulationRunning && !preferences.getBoolean("sketch_running", false)) updateOutputs()
