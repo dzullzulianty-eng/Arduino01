@@ -757,6 +757,9 @@ private class Noval3DRenderer(
         if (same("esp-3V3", "esp-GND")) shorts.add("3V3 tersambung langsung ke GND")
         if (same("ext5-vcc", "esp-GND")) shorts.add("+5V tersambung langsung ke GND")
         if (same("esp-VIN5V", "esp-GND")) shorts.add("VIN/5V tersambung langsung ke GND")
+        if (parts.any { it.kind == PartKind.POWER && it.placed } && same("ext5-vcc", "ext5-gnd")) {
+            shorts.add("Suplai eksternal +5V tersingkat langsung ke GND modul.")
+        }
         shorts.addAll(NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) })
         return Check3DResult(missing.distinct(), issues.distinct(), shorts.distinct())
     }
@@ -1113,9 +1116,12 @@ private class Noval3DRenderer(
         if (placed(PartKind.R4)) resistorElements += DcResistor("R4", node("r4-a"), node("r4-b"), 1_000.0)
 
         val dc = NovalElectricalModel.solveDcNetwork(fixedVoltages, resistorElements)
+        val externalSupplyShorts = if (placed(PartKind.POWER) && same("ext5-vcc", "ext5-gnd")) {
+            listOf("Suplai eksternal +5V tersingkat langsung ke GND modul.")
+        } else emptyList()
         val powerFaults = (
             NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) } +
-                dc.sourceConflicts
+                dc.sourceConflicts + externalSupplyShorts
             ).distinct()
         val powerFaultMessage = powerFaults.firstOrNull().orEmpty()
         val echoNodeVoltage = dc.nodeVoltages[node("esp-GPIO34")]
