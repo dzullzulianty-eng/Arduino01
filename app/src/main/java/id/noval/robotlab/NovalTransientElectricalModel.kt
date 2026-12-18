@@ -11,7 +11,9 @@ internal data class TransientCapacitor(
     val capacitanceFarads: Double,
     val initialVoltageVolts: Double = 0.0,
     /** Optional parallel dielectric leakage resistance; null means ideal insulation. */
-    val leakageResistanceOhms: Double? = null
+    val leakageResistanceOhms: Double? = null,
+    /** Series equivalent resistance between the positive lead and capacitor dielectric. */
+    val esrOhms: Double = 0.0
 )
 
 internal data class TransientResistorResult(
@@ -29,8 +31,16 @@ internal data class TransientCapacitorResult(
     /** Signed current from nodeA to nodeB. */
     val currentMilliAmps: Double? = null,
     val storedEnergyMilliJoules: Double? = null,
-    /** Signed internal leakage current from nodeA to nodeB. */
-    val leakageCurrentMilliAmps: Double? = null
+    /** Signed internal leakage current from the dielectric core from nodeA to nodeB. */
+    val leakageCurrentMilliAmps: Double? = null,
+    /** Voltage measured at the external component terminals. */
+    val terminalVoltageVolts: Double? = null,
+    /** Signed current through the ESR branch from external nodeA toward the dielectric. */
+    val seriesBranchCurrentMilliAmps: Double? = null,
+    /** Signed voltage drop across the ESR from the positive lead to the dielectric. */
+    val esrVoltageDropVolts: Double? = null,
+    /** Dissipation in the ESR, always non-negative. */
+    val esrPowerMilliwatts: Double? = null
 )
 
 internal data class TransientNetworkResult(
@@ -59,6 +69,7 @@ internal object NovalTransientElectricalModel {
     private const val MAX_CAPACITANCE_FARADS = 10.0
     private const val MIN_LEAKAGE_RESISTANCE_OHMS = 1.0
     private const val MAX_LEAKAGE_RESISTANCE_OHMS = 1e12
+    private const val MAX_ESR_OHMS = 1e6
     private const val MAX_ABSOLUTE_VOLTAGE = 100.0
     private const val SOURCE_TOLERANCE_VOLTS = 1e-9
     private const val PIVOT_EPSILON = 1e-18
@@ -147,6 +158,7 @@ internal object NovalTransientElectricalModel {
                 (capacitor.leakageResistanceOhms == null ||
                     (capacitor.leakageResistanceOhms.isFinite() &&
                         capacitor.leakageResistanceOhms in MIN_LEAKAGE_RESISTANCE_OHMS..MAX_LEAKAGE_RESISTANCE_OHMS)) &&
+                capacitor.esrOhms.isFinite() && capacitor.esrOhms in 0.0..MAX_ESR_OHMS &&
                 previous.isFinite() && abs(previous) <= MAX_ABSOLUTE_VOLTAGE
             if (valid && !validCapacitors.containsKey(capacitor.id)) {
                 validCapacitors[capacitor.id] = capacitor
@@ -160,6 +172,11 @@ internal object NovalTransientElectricalModel {
             .filterKeys { it !in conflictNodes }
             .mapValues { (_, group) -> group.first().voltage }
 
+        // A non-zero ESR creates an internal dielectric node; leakage and
+        // capacitance are connected to this node, behind the series resistance.
+        fun coreNode(capacitor: TransientCapacitor): String =
+            if (capacitor.esrOhms > 0.0) "\u0000NOVAL_CAP_CORE:${capacitor.id}" else capacitor.nodeA
+
         val adjacency = mutableMapOf<String, MutableSet<String>>()
         val allNodes = linkedSetOf<String>()
         allNodes.addAll(groupedSources.keys)
@@ -172,7 +189,11 @@ internal object NovalTransientElectricalModel {
             }
         }
         validResistors.forEach { connect(it.nodeA, it.nodeB) }
-        validCapacitors.values.forEach { connect(it.nodeA, it.nodeB) }
+        validCapacitors.values.forEach { capacitor ->
+            val internalNode = coreNode(capacitor)
+            if (capacitor.esrOhms > 0.0) connect(capacitor.nodeA, internalNode)
+            connect(internalNode, capacitor.nodeB)
+        }
 
         val nodeVoltages = linkedMapOf<String, Double>()
         nodeVoltages.putAll(fixedVoltages)
@@ -240,13 +261,21 @@ internal object NovalTransientElectricalModel {
             }
 
             validCapacitors.values.forEach { capacitor ->
-                if (capacitor.nodeA !in component || capacitor.nodeB !in component ||
-                    capacitor.nodeA == capacitor.nodeB) return@forEach
+                val internalNode = coreNode(capacitor)
+                if (internalNode !in component || capacitor.nodeB !in component ||
+                    (capacitor.nodeA == capacitor.nodeB && capacitor.esrOhms == 0.0)) return@forEach
+                if (capacitor.esrOhms > 0.0) {
+                    stampConductance(
+                        capacitor.nodeA,
+                        internalNode,
+                        1.0 / capacitor.esrOhms
+                    )
+                }
                 val capacitanceConductance = capacitor.capacitanceFarads / dtSeconds
                 val leakageConductance = capacitor.leakageResistanceOhms?.let { 1.0 / it } ?: 0.0
                 val conductance = capacitanceConductance + leakageConductance
                 val previous = previousVoltages[capacitor.id] ?: 0.0
-                val a = indices[capacitor.nodeA]
+                val a = indices[internalNode]
                 val b = indices[capacitor.nodeB]
                 if (a != null) {
                     matrix[a][a] += conductance
@@ -307,32 +336,59 @@ internal object NovalTransientElectricalModel {
                 capacitorResults[capacitor.id] = TransientCapacitorResult("INVALID")
                 return@forEach
             }
-            if (capacitor.nodeA == capacitor.nodeB) {
-                capacitorResults[capacitor.id] = TransientCapacitorResult("BYPASSED", 0.0, 0.0, 0.0)
+            if (capacitor.nodeA == capacitor.nodeB && capacitor.esrOhms == 0.0) {
+                capacitorResults[capacitor.id] = TransientCapacitorResult(
+                    status = "BYPASSED",
+                    voltageVolts = 0.0,
+                    currentMilliAmps = 0.0,
+                    storedEnergyMilliJoules = 0.0,
+                    leakageCurrentMilliAmps = 0.0,
+                    terminalVoltageVolts = 0.0,
+                    seriesBranchCurrentMilliAmps = 0.0,
+                    esrVoltageDropVolts = 0.0,
+                    esrPowerMilliwatts = 0.0
+                )
                 return@forEach
             }
-            val va = nodeVoltages[capacitor.nodeA]
-            val vb = nodeVoltages[capacitor.nodeB]
-            if (va == null || vb == null || capacitor.nodeA in conflictNodes ||
-                capacitor.nodeB in conflictNodes) {
+            val terminalA = nodeVoltages[capacitor.nodeA]
+            val terminalB = nodeVoltages[capacitor.nodeB]
+            val internalA = nodeVoltages[coreNode(capacitor)]
+            if (terminalA == null || terminalB == null || internalA == null ||
+                capacitor.nodeA in conflictNodes || capacitor.nodeB in conflictNodes ||
+                coreNode(capacitor) in conflictNodes) {
                 capacitorResults[capacitor.id] = TransientCapacitorResult("FLOATING")
                 return@forEach
             }
-            val voltage = va - vb
+            val terminalVoltage = terminalA - terminalB
+            val voltage = internalA - terminalB
             val previous = previousVoltages[capacitor.id] ?: capacitor.initialVoltageVolts
             val currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds
             val leakageCurrentAmps = capacitor.leakageResistanceOhms?.let { voltage / it } ?: 0.0
+            val esrDropVolts = terminalVoltage - voltage
+            val seriesCurrentAmps = if (capacitor.esrOhms > 0.0) {
+                esrDropVolts / capacitor.esrOhms
+            } else {
+                currentAmps + leakageCurrentAmps
+            }
+            val esrPowerMilliwatts = seriesCurrentAmps * seriesCurrentAmps *
+                capacitor.esrOhms * 1_000.0
             val energyMilliJoules = 0.5 * capacitor.capacitanceFarads * voltage * voltage * 1_000.0
-            if (!voltage.isFinite() || !currentAmps.isFinite() ||
-                !leakageCurrentAmps.isFinite() || !energyMilliJoules.isFinite()) {
+            if (!terminalVoltage.isFinite() || !voltage.isFinite() ||
+                !currentAmps.isFinite() || !leakageCurrentAmps.isFinite() ||
+                !seriesCurrentAmps.isFinite() || !esrDropVolts.isFinite() ||
+                !esrPowerMilliwatts.isFinite() || !energyMilliJoules.isFinite()) {
                 capacitorResults[capacitor.id] = TransientCapacitorResult("INVALID")
             } else {
                 capacitorResults[capacitor.id] = TransientCapacitorResult(
-                    status = "SOLVED",
+                    status = if (capacitor.nodeA == capacitor.nodeB) "BYPASSED" else "SOLVED",
                     voltageVolts = voltage,
                     currentMilliAmps = currentAmps * 1_000.0,
                     storedEnergyMilliJoules = energyMilliJoules,
-                    leakageCurrentMilliAmps = leakageCurrentAmps * 1_000.0
+                    leakageCurrentMilliAmps = leakageCurrentAmps * 1_000.0,
+                    terminalVoltageVolts = terminalVoltage,
+                    seriesBranchCurrentMilliAmps = seriesCurrentAmps * 1_000.0,
+                    esrVoltageDropVolts = esrDropVolts,
+                    esrPowerMilliwatts = esrPowerMilliwatts
                 )
             }
         }
