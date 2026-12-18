@@ -1,5 +1,7 @@
 package id.noval.robotlab
 
+import kotlin.math.roundToInt
+
 /**
  * Logic-level square-wave model for tone() calls on the buzzer GPIO.
  *
@@ -29,9 +31,9 @@ internal object NovalBuzzerModel {
         }
         val period = (1_000_000.0 / frequencyHz.toDouble())
             .toInt().coerceAtLeast(1)
-        val high = (period / 2).coerceAtLeast(1)
+        val high = ((period + 1) / 2).coerceAtLeast(1)
         val low = (period - high).coerceAtLeast(0)
-        val duty = (high * 100.0 / period).toInt().coerceIn(0, 100)
+        val duty = (high * 100.0 / period).roundToInt().coerceIn(0, 100)
         return Waveform("TONE_SIGNAL", frequencyHz, period, high, low, duty, true)
     }
 
