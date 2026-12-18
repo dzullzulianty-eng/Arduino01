@@ -79,7 +79,7 @@ internal object NovalLiveMonitor {
             ).joinToString(" • ")
         val diagnostics = when {
             powerFault -> "POWER FAULT: " + powerFaultMessage.take(84)
-            sensorConnected -> "DIVIDER CALC: V34 ${"%.2f".format(Locale.US, dividerVoltage)}V • " +
+            sensorConnected -> "ECHO HIGH CALC: V34 ${"%.2f".format(Locale.US, dividerVoltage)}V • " +
                 "I ${"%.2f".format(Locale.US, dividerCurrent)}mA • " +
                 "P1/P2 ${"%.1f".format(Locale.US, r1Power)}/${"%.1f".format(Locale.US, r2Power)}mW"
             else -> "DIVIDER: sensor atau jaringan R1/R2 belum terhubung"
