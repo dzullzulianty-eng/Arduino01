@@ -26,6 +26,9 @@ class NovalTransientElectricalModelTest {
         assertEquals(3.0, point.currentMilliAmps!!, 1e-9)
         assertEquals(0.0045, point.storedEnergyMilliJoules!!, 1e-9)
         assertEquals(0.3, result.nodeVoltages["CAP_PLUS"]!!, 1e-9)
+        assertEquals(3.0, result.resistors["R1"]!!.currentMilliAmps!!, 1e-9)
+        assertEquals(3.0, result.resistors["R1"]!!.voltageDropVolts!!, 1e-9)
+        assertEquals(9.0, result.resistors["R1"]!!.powerMilliwatts!!, 1e-9)
     }
 
     @Test
@@ -128,7 +131,7 @@ class NovalTransientElectricalModelTest {
             val result = NovalTransientElectricalModel.stepBackwardEuler(
                 supply, resistor, capacitor, emptyMap(), dt
             )
-            assertTrue(result.sourceConflicts.isNotEmpty())
+            assertTrue(result.invalidTimeStep)
             assertEquals("INVALID_DT", result.capacitors["C1"]!!.status)
         }
     }
