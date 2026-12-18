@@ -26,8 +26,10 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 1. Pilih **Kapasitor C1 • 100µF** dari baki komponen, lalu letakkan pada dua kolom breadboard yang berbeda.
 2. Pilih resistor **R3 1kΩ**, letakkan pada lubang/strip yang terpisah; hubungkan GPIO/rail **3V3 → R3 → C1 (+)** dengan jumper.
 3. Hubungkan **C1 (-) → GND ESP32**. Pastikan kaki + dan - kapasitor berada pada node yang berbeda.
-4. Buka **KODE → LIVE GPIO / CIRCUIT MONITOR**. Tegangan C1 akan naik secara bertahap; arus mulai besar lalu menurun menuju nol, sedangkan energi tersimpan meningkat.
-5. Untuk melihat pelepasan muatan, lepas koneksi sumber melalui jumper dan sambungkan C1 (+) ke GND melalui resistor. Muatan C1 dipertahankan saat topologi diubah, lalu turun melalui jalur resistor yang tersisa.
+4. Untuk kontrol dari kode, gunakan GPIO25 sebagai sumber 0/3.3 V: GPIO25 → R3 → C1 (+), lalu C1 (-) → GND. Dalam mode OUTPUT, nilai HIGH/LOW dari sketch menjadi sumber listrik bagi solver RC.
+5. Buka **KODE → LIVE GPIO / CIRCUIT MONITOR**. Tegangan C1 akan naik bertahap ketika GPIO25 HIGH; saat GPIO25 LOW, C1 melepaskan muatan melalui R3. Monitor menunjukkan tegangan, arus dan energi yang berubah seiring waktu.
+6. Untuk contoh otomatis, sketch dapat mengganti HIGH dan LOW dengan `delay(1000)`. PWM `analogWrite()`/ `tone()` memakai tegangan rata-rata pada model RC ini; switching ripple dan edge PWM individual belum diselesaikan.
+7. Untuk melihat pelepasan setelah sumber dilepas, putus jumper GPIO25 dan biarkan C1 memiliki jalur resistor menuju GND. Muatan C1 dipertahankan saat topologi diubah, lalu turun melalui jalur resistor yang tersisa.
 
 Ini adalah contoh jaringan RC sederhana. Pastikan rangkaian nyata memiliki resistor pembatas/pelepasan yang sesuai sebelum menguji kapasitor fisik.
 
@@ -36,6 +38,7 @@ Ini adalah contoh jaringan RC sederhana. Pastikan rangkaian nyata memiliki resis
 - Jaringan RC dihitung dari topologi kabel dan strip breadboard yang sama dengan circuit checker, bukan dari perkiraan berdasarkan posisi gambar saja. R1–R4 yang benar-benar ditempatkan menjadi cabang resistif; sumber 3.3 V, 5 V, GND, suplai eksternal yang memiliki common-ground, dan ECHO sensor diperlakukan sebagai node sumber sesuai model yang terdokumentasi.
 - Solver menyelesaikan node-node yang saling terhubung bersama-sama menggunakan **Backward Euler** (companion conductance \(C/\Delta t\)). Setiap frame, kapasitor memperbarui tegangan diferensial, arus sesaat \(I=C\,\Delta V/\Delta t\), dan energi tersimpan \(E=\frac12CV^2\).
 - Muatan kapasitor dipertahankan ketika kabel diubah atau sumber dilepas. C1 juga menyimpan tegangan terakhir ke penyimpanan aplikasi agar sesi yang dibuka ulang tidak selalu memulai dari nol. Reset semua menghapus kondisi awal tersimpan.
+- Level `digitalWrite()` HIGH/LOW menjadi sumber GPIO 3.3 V/0 V pada rangkaian RC. `analogWrite()` dan `tone()` direduksi menjadi tegangan rata-rata duty-cycle; frekuensi PWM, ripple, dan switching edge individual belum dihitung. Jika output GPIO disingkat ke sumber dengan level berbeda, solver mendeteksi source conflict dan menonaktifkan status operasi C1.
 - Live Monitor menunjukkan status OPEN/FLOATING/CHARGING/DISCHARGING/HOLDING/REVERSED/OVER_VOLTAGE/POWER_FAULT, tegangan, arus, dan energi C1. Rating maksimum model C1 adalah 6.3 V; polaritas terbalik diberi peringatan.
 - Ditambahkan tes untuk pengisian RC, pengosongan, retensi muatan, dua kapasitor dalam satu jaringan, node floating, kapasitor bypass, nilai tidak valid, dan batas langkah waktu.
 
