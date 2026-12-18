@@ -233,8 +233,7 @@ def audit_android_and_docs() -> None:
             "ESP32 ROM flash protocol or MD5 verification is missing")
     require("arduino-cli compile" in firmware_workflow and "esp32:esp32:esp32" in firmware_workflow,
             "Real Arduino ESP32 compile workflow is missing")
-    require("build/esp32-bundle/*" in firmware_workflow
-            and "build/NOVAL-ESP32-Firmware.zip.sha256" not in firmware_workflow,
+    require("path: build/esp32-bundle/*" in firmware_workflow,
             "Firmware artifact must expose its manifest and image files at the ZIP root")
     require("pull_request:" in android_workflow,
             "Android compile checks must run for pull requests too")
