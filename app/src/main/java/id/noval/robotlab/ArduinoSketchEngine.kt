@@ -1023,8 +1023,9 @@ object SketchRuntimeSession {
             if (pin in 34..39 && normalized in setOf("INPUT_PULLUP", "INPUT_PULLDOWN")) {
                 throw SketchRuntimeException("GPIO$pin tidak memiliki pull-up/pull-down internal pada ESP32 klasik.")
             }
-            // Changing pin configuration disables the previous PWM channel in this model.
+            // Changing pin configuration disables stale PWM and initializes the output LOW.
             pwmValues.remove(pin)
+            pinValues[pin] = 0
             pinModes[pin] = normalized
             appendLog("GPIO$pin mode $normalized")
         }
