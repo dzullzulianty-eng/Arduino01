@@ -514,7 +514,8 @@ def audit_android_and_docs() -> None:
     for marker in ("MIN_CAPACITANCE_FARADS", "MAX_CAPACITANCE_FARADS",
                    "fun stepBackwardEuler", "capacitanceFarads / dtSeconds",
                    "currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds",
-                   "storedEnergyMilliJoules"):
+                   "storedEnergyMilliJoules", "TransientResistorResult",
+                   "powerMilliwatts = drop * drop / resistor.resistanceOhms * 1_000.0"):
         require(marker in transient_model, f"Transient RC solver missing: {marker}")
     for marker in ("rcChargingFirstBackwardEulerStepMatchesCompanionModel",
                    "rcChargingIsMonotonicAndApproachesSupplyWithoutOvershoot",
