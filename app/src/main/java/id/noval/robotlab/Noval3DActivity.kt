@@ -1651,8 +1651,7 @@ private class Noval3DRenderer(
             (energy * 1_000.0).roundToInt()
         ).joinToString(":")
         val now = SystemClock.elapsedRealtimeNanos()
-        if (!force && signature == lastTransientTelemetrySignature &&
-            now - lastTransientTelemetryNanos < 100_000_000L) return
+        if (!force && now - lastTransientTelemetryNanos < 100_000_000L) return
         lastTransientTelemetrySignature = signature
         lastTransientTelemetryNanos = now
         preferences.edit()
