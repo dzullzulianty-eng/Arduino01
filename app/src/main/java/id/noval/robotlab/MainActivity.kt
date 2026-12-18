@@ -338,7 +338,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             val isPower = name == "VIN5V"
             rr(c, rect(x + 8f, cy - 3.2f, x + 15f, cy + 3.2f), 2f,
                 if ("esp-$name" == selected) Color.WHITE else if (isGnd) Color.rgb(94, 100, 107) else if (isPower) Color.rgb(220, 174, 77) else Color.rgb(201, 177, 111))
-            txt(c, name, x + 19f, cy + 2.6f, if (name.length > 5) 6.2f else 7f,
+            txt(c, if (name == "VIN5V") "VIN/5V" else name, x + 19f, cy + 2.6f, if (name.length > 5) 6.2f else 7f,
                 if ("esp-$name" == selected) Color.WHITE else Color.rgb(228, 239, 221), isPower)
         }
         rightPins.forEachIndexed { i, name ->
