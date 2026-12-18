@@ -810,7 +810,6 @@ object SketchRuntimeSession {
 
     fun build(source: String): SketchBuildResult {
         val result = ArduinoSketchCompiler.build(source)
-        pendingBuild = result.program as? SketchProgram
         return result.copy(program = null)
     }
 

@@ -3,6 +3,8 @@ package id.noval.robotlab
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -133,6 +135,17 @@ class ArduinoSketchActivity : Activity() {
             status.text = "Sketch dihentikan."
             appendConsole("STOP: loop() dihentikan.")
         }, lp())
+        actionRow.addView(makeButton("WOKWI MCU") {
+            saveSource()
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("NOVAL_Sketch.ino", editor.text.toString()))
+            status.text = "Kode disalin. Wokwi ESP32 dibuka; tempel kode di sketch.ino untuk compile dan simulasi MCU."
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wokwi.com/projects/new/esp32")))
+            } catch (_: Exception) {
+                status.text = "Kode disalin, tetapi browser tidak dapat dibuka."
+            }
+        }, lp())
         actionRow.addView(makeButton("API / PETUNJUK") {
             AlertDialog.Builder(this)
                 .setTitle("NOVAL Virtual Arduino API")
@@ -145,7 +158,7 @@ class ArduinoSketchActivity : Activity() {
                     "Aktuator model NOVAL: Servo.attach()/write(), tone()/noTone(), oledPrint().\n" +
                     "Matematika: map(), constrain(), min(), max(), abs(), sqrt(), round().\n" +
                     "Kontrol: if/else, for, while, break, fungsi, variabel dan operator dasar.\n\n" +
-                    "Batasan: belum menjalankan semua C++ Arduino, library pihak ketiga, array/struct/class, interrupt, FreeRTOS atau binary ESP32. Untuk firmware dan library sungguhan, gunakan build Arduino ESP32 lalu simulator MCU Wokwi atau flash board fisik."
+                    "Batasan: interpreter di APK belum menjalankan semua C++ Arduino, library pihak ketiga, array/struct/class, interrupt, FreeRTOS atau binary ESP32. Tombol WOKWI MCU menyalin sketch dan membuka simulator ESP32 online untuk compile firmware dan library di MCU virtual. Untuk perangkat nyata, gunakan build Arduino ESP32 lalu FLASH ESP32."
                 )
                 .setPositiveButton("MENGERTI", null)
                 .show()

@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 16' in gradle and 'versionName = "1.2.0"' in gradle,
-            "Android project version should be 1.2.0")
+    require('versionCode = 17' in gradle and 'versionName = "1.2.1"' in gradle,
+            "Android project version should be 1.2.1")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -280,6 +280,9 @@ def audit_android_and_docs() -> None:
         require(api in sketch_engine, f"Sketch runtime API/grammar missing: {api}")
     require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
             "Sketch IDE must expose its supported coding API and running state")
+    require("WOKWI MCU" in sketch_ui and "ClipboardManager" in sketch_ui
+            and "wokwi.com/projects/new/esp32" in sketch_ui,
+            "Sketch IDE must provide a copy-and-open path to the full ESP32 MCU simulator")
     require("analog_input_32" in scene3d and "ADC32:" in scene3d,
             "3D workbench must expose a controllable ADC input for analogRead(GPIO32)")
     require("syncSketchState()" in scene3d and "sketch_revision" in scene3d,
@@ -296,7 +299,7 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.2.0" in readme,
+    require("Current development stage: 1.2.1" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")

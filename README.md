@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.2.0
+## Current development stage: 1.2.1
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -25,7 +25,7 @@ Versi 1.2.0 meningkatkan editor sketch native. Buka **MEJA 3D → KODE**. Tulis 
 
 Kode kini mengendalikan komponen 3D berdasarkan nomor pin: GPIO25 menggerakkan LED langsung jika rangkaiannya tersambung, GPIO27 menggerakkan basis NPN jika jalur transistor tersambung, GPIO23 mengendalikan buzzer jika kabel sinyal/daya benar, dan Servo GPIO18 bergerak jika sinyal serta catu eksternal tersambung. Jika komponen atau kabel belum terpasang, komponen tersebut tidak menyala/bergerak dan status menjelaskan koneksi yang kurang.
 
-Model HC-SR04 memerlukan pulsa TRIG GPIO26 sekurangnya 10 µs sebelum pulseIn(GPIO34, HIGH, timeout) mengembalikan waktu ECHO virtual sekitar 58 µs per cm. Tanpa sensor atau pembagi ECHO yang tersambung di papan 3D, pulseIn mengembalikan 0. Contoh sketch menganggap timeout/no-echo sebagai jalur kosong, bukan jarak 0 cm. Tombol GPIO33 memakai INPUT_PULLUP aktif-rendah. Slider **ADC32** mengatur nilai analogRead(GPIO32) dari 0 sampai 4095; slider **JARAK** mengatur input sensor ultrasonik. Tombol **API / PETUNJUK** di editor menjelaskan API yang didukung.
+Model HC-SR04 memerlukan pulsa TRIG GPIO26 sekurangnya 10 µs sebelum pulseIn(GPIO34, HIGH, timeout) mengembalikan waktu ECHO virtual sekitar 58 µs per cm. Tanpa sensor atau pembagi ECHO yang tersambung di papan 3D, pulseIn mengembalikan 0. Contoh sketch menganggap timeout/no-echo sebagai jalur kosong, bukan jarak 0 cm. Tombol GPIO33 memakai INPUT_PULLUP aktif-rendah. Slider **ADC32** mengatur nilai analogRead(GPIO32) dari 0 sampai 4095; slider **JARAK** mengatur input sensor ultrasonik. Tombol **API / PETUNJUK** di editor menjelaskan API yang didukung. Tombol **WOKWI MCU** menyalin sketch saat ini ke clipboard lalu membuka simulator ESP32 di browser; tempel kode ke `sketch.ino`, pilih/tambahkan library yang diperlukan, lalu tekan Run.
 
 Subset yang didukung: deklarasi variabel dasar, konstanta dan #define sederhana; fungsi setup/loop dan fungsi pengguna sederhana; if/else, while, for dasar, return, break; operator aritmetika/logika/perbandingan, ternary, ++/--; pinMode, digitalWrite/Read, analogWrite/Read, delay, delayMicroseconds, millis/micros, pulseIn, map, constrain, min/max/abs/sqrt; Serial.begin/print/println; dukungan terbatas untuk objek ESP32Servo melalui attach(pin) dan write(angle). API khusus NOVAL: servoWrite, tone, oledPrint.
 
@@ -119,7 +119,7 @@ R1 (1 kΩ) and R2 (1.5 kΩ) can be placed on any pair of different breadboard st
 
 There are two different run modes. **RUN DEMO** executes the built-in example behavior; **KODE → RUN** interprets the supported Arduino subset in setup()/loop() and updates virtual GPIO state. The GPIO engine models ESP32 classic pin restrictions, INPUT_PULLUP, an HC-SR04 trigger/echo pulse model, adjustable ADC GPIO32 input, 8-bit PWM, Serial output, and selected actuator APIs. The 3D renderer gates LED, NPN, buzzer, servo and OLED indicators using the saved virtual wiring graph. It is still not a cycle-accurate Xtensa processor emulator or a general SPICE simulator: it does not calculate arbitrary analog voltage, current, power, transistor gain/heat, supply droop, RF, or component tolerances. Third-party Arduino libraries are not executed by the in-app interpreter.
 
-For actual ESP32 Arduino firmware execution, use the separate Wokwi project in `wokwi/`:
+Untuk menjalankan firmware Arduino C++ yang dikompilasi pada MCU ESP32 virtual, gunakan Wokwi melalui tombol **WOKWI MCU** di editor atau project yang disediakan pada `wokwi/`. Wokwi membangun kode menjadi firmware lalu mengeksekusinya pada simulasi MCU, bukan interpreter Kotlin NOVAL. Lihat [panduan ESP32 Wokwi](https://docs.wokwi.com/guides/esp32) dan [FAQ cara kerja simulator](https://docs.wokwi.com/faq).
 - Instructions: [wokwi/README.md](wokwi/README.md)
 - Circuit: [wokwi/diagram.json](wokwi/diagram.json)
 - Arduino firmware: [wokwi/sketch.ino](wokwi/sketch.ino)
