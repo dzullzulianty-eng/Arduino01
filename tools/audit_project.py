@@ -558,7 +558,8 @@ def audit_android_and_docs() -> None:
             "Sketch source .ino export is missing")
     require("SIMULASI GPIO" in sketch_ui and "Xtensa compiler" in sketch_engine,
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
-    for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
+    for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki",
+                  "OLED SSD1306", "Kapasitor C1"):
         require(label in scene3d, f"3D component model missing: {label}")
     require("Current development stage: 2.2.0" in readme
             and "Solver transien RC dan kapasitor nyata" in readme
