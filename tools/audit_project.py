@@ -305,7 +305,7 @@ def audit_android_and_docs() -> None:
                   "device_buzzer_connected", "device_button_connected", "device_led_direct_connected", "device_power_fault"):
         require(field in live_monitor, f"Live monitor is missing circuit flag: {field}")
     for marker in ("pin(25)", "pin(26)", "pin(27)", "buttonState", "echoState",
-                   'optInt("18"', 'optInt("23"', "analog_input_32", "device_echo_divider_voltage_v", "DIVIDER CALC"):
+                   'optInt("18"', 'optInt("23"', "analog_input_32", "device_echo_divider_voltage_v", "ECHO HIGH CALC"):
         require(marker in live_monitor, f"Live monitor is missing GPIO channel: {marker}")
     require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
             "Sketch IDE must expose its supported coding API and running state")
