@@ -367,6 +367,7 @@ private class Noval3DRenderer(
     private var servoAngle = 0
     private var buzzerActive = false
     private var ledActive = false
+    private var ledBrightness = 0f
     private var buttonPressed = false
     private var oledLine1 = "NOVAL SIAP"
     private var oledLine2 = "Jarak: 45 cm"
@@ -1317,17 +1318,31 @@ private class Noval3DRenderer(
         val gpio = json.optJSONObject("gpio") ?: JSONObject()
         val pwm = json.optJSONObject("pwm") ?: JSONObject()
         val tone = json.optJSONObject("toneHz") ?: JSONObject()
-        val gpio25High = gpio.optInt("25", 0) != 0 || pwm.optInt("25", 0) > 0
-        val gpio27High = gpio.optInt("27", 0) != 0 || pwm.optInt("27", 0) > 0
+        val pwm25Duty = if (pwm.has("25")) pwm.optInt("25", 0) else null
+        val pwm27Duty = if (pwm.has("27")) pwm.optInt("27", 0) else null
+        val gpio25High = gpio.optInt("25", 0) != 0
+        val gpio27High = gpio.optInt("27", 0) != 0
         val gpio23High = gpio.optInt("23", 0) != 0 || tone.optInt("23", 0) > 0
 
         // Pin output drives a load only while its net is connected and no incompatible
         // 3.3 V / 5 V power domains are shorted together.
         val powerFault = preferences.getBoolean("device_power_fault", false)
-        ledActive = !powerFault && (
-            (gpio25High && preferences.getBoolean("device_led_direct_connected", false)) ||
-            (gpio27High && preferences.getBoolean("device_led_npn_connected", false))
-        )
+        val directLedConnected = preferences.getBoolean("device_led_direct_connected", false)
+        val npnLedConnected = preferences.getBoolean("device_led_npn_connected", false)
+        val directBrightness = when {
+            !directLedConnected -> 0f
+            pwm25Duty != null -> NovalPwmModel.dutyFraction(pwm25Duty)
+            gpio25High -> 1f
+            else -> 0f
+        }
+        val npnBrightness = when {
+            !npnLedConnected -> 0f
+            pwm27Duty != null -> NovalPwmModel.dutyFraction(pwm27Duty)
+            gpio27High -> 1f
+            else -> 0f
+        }
+        ledBrightness = if (powerFault) 0f else maxOf(directBrightness, npnBrightness)
+        ledActive = ledBrightness > 0f
         buzzerActive = !powerFault && gpio23High && preferences.getBoolean("device_buzzer_connected", false)
         servoAngle = if (!powerFault && preferences.getBoolean("device_servo_connected", false)) {
             json.optInt("servo", 0).coerceIn(0, 180)
@@ -1554,10 +1569,16 @@ private class Noval3DRenderer(
             }
             PartKind.LED -> {
                 addTwoLeads(m, x, z, surface, columnStep)
-                m.cylinder(x, surface + 0.23f, z, 0.17f, 0.34f, 18,
-                    if (ledActive) Color.rgb(255, 223, 82) else Color.rgb(164, 48, 47))
-                m.cylinder(x, surface + 0.40f, z, 0.14f, 0.025f, 18,
-                    if (ledActive) Color.rgb(255, 249, 184) else Color.rgb(204, 83, 70))
+                val duty = (ledBrightness * NovalPwmModel.MAX_DUTY + 0.5f).toInt()
+                    .coerceIn(0, NovalPwmModel.MAX_DUTY)
+                val bodyColor = NovalPwmModel.mixRgb(
+                    Color.rgb(164, 48, 47), Color.rgb(255, 223, 82), duty
+                )
+                val lensColor = NovalPwmModel.mixRgb(
+                    Color.rgb(204, 83, 70), Color.rgb(255, 249, 184), duty
+                )
+                m.cylinder(x, surface + 0.23f, z, 0.17f, 0.34f, 18, bodyColor)
+                m.cylinder(x, surface + 0.40f, z, 0.14f, 0.025f, 18, lensColor)
             }
             PartKind.NPN -> {
                 for (i in -1..1) {

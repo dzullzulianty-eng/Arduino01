@@ -1023,6 +1023,9 @@ object SketchRuntimeSession {
             if (pin in 34..39 && normalized in setOf("INPUT_PULLUP", "INPUT_PULLDOWN")) {
                 throw SketchRuntimeException("GPIO$pin tidak memiliki pull-up/pull-down internal pada ESP32 klasik.")
             }
+            // Changing pin configuration disables stale PWM and initializes the output LOW.
+            pwmValues.remove(pin)
+            pinValues[pin] = 0
             pinModes[pin] = normalized
             appendLog("GPIO$pin mode $normalized")
         }
@@ -1039,6 +1042,8 @@ object SketchRuntimeSession {
                 appendLog("GPIO$pin pull-up ${if (level == 1) "AKTIF" else "NONAKTIF"} (pin masih INPUT)")
                 return
             }
+            // digitalWrite() replaces analogWrite(); never retain a stale duty cycle.
+            pwmValues.remove(pin)
             val previous = pinValues[pin] ?: 0
             pinValues[pin] = level
             if (pin == 26) {
@@ -1254,6 +1259,8 @@ object SketchRuntimeSession {
             .put("pinModes", JSONObject(pinModes.mapKeys { it.key.toString() }))
             .put("servoByPin", JSONObject(servoAngles.mapKeys { it.key.toString() }))
             .put("toneHz", JSONObject(toneFrequencies.mapKeys { it.key.toString() }))
+            .put("pwmResolutionBits", NovalPwmModel.RESOLUTION_BITS)
+            .put("pwmMaxDuty", NovalPwmModel.MAX_DUTY)
             .put("virtualMicros", virtualMicros)
             .put("ultrasonicTriggerReady", ultrasonicTriggerReady)
         val p = preferences ?: return
