@@ -411,6 +411,7 @@ private class Noval3DRenderer(
     private var servoConnectedActive = false
     private var servoMotionLastNanos = 0L
     private var lastServoTelemetryNanos = 0L
+    private var lastServoTelemetrySignature = ""
     private var lastBuzzerTelemetrySignature = ""
     private var buzzerActive = false
     private var ledActive = false
@@ -571,14 +572,21 @@ private class Noval3DRenderer(
             estimate.moving -> "MOVING"
             else -> "HOLDING"
         }
-        preferences.edit()
-            .putInt("device_servo_angle_deg", servoAngle)
-            .putFloat("device_servo_position_deg", servoPositionDegrees.toFloat())
-            .putInt("device_servo_target_angle_deg", servoTargetAngle)
-            .putInt("device_servo_command_pulse_us", servoCommandPulseMicros)
-            .putLong("device_servo_remaining_ms", estimate.estimatedRemainingMillis)
-            .putString("device_servo_motion_status", status)
-            .apply()
+        val remainingBucket = (estimate.estimatedRemainingMillis + 50L) / 100L
+        val signature = listOf(
+            servoAngle, servoTargetAngle, servoCommandPulseMicros, remainingBucket, status
+        ).joinToString(":")
+        if (signature != lastServoTelemetrySignature) {
+            lastServoTelemetrySignature = signature
+            preferences.edit()
+                .putInt("device_servo_angle_deg", servoAngle)
+                .putFloat("device_servo_position_deg", servoPositionDegrees.toFloat())
+                .putInt("device_servo_target_angle_deg", servoTargetAngle)
+                .putInt("device_servo_command_pulse_us", servoCommandPulseMicros)
+                .putLong("device_servo_remaining_ms", estimate.estimatedRemainingMillis)
+                .putString("device_servo_motion_status", status)
+                .apply()
+        }
         lastServoTelemetryNanos = nowNanos
     }
 
