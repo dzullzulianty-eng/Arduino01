@@ -3,8 +3,7 @@ package id.noval.robotlab
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
+import android.os.HandlerThread
 import org.json.JSONObject
 import java.util.ArrayDeque
 import kotlin.math.abs
@@ -890,11 +889,17 @@ private class SketchVirtualMachine(
  * is closed and the user returns to the 3D workbench.
  */
 object SketchRuntimeSession {
-    private val handler = Handler(Looper.getMainLooper())
+    // Keep user sketches off Android's UI thread. All VM and hardware-model state
+    // is owned by this single worker looper.
+    private val workerThread = HandlerThread("NOVAL-SketchRuntime").apply { start() }
+    private val handler = Handler(workerThread.looper)
+    private val generationLock = Any()
+    private val logLock = Any()
+    @Volatile private var requestedGeneration = 0L
+    @Volatile private var running = false
+    private var activeGeneration = 0L
     private var preferences: SharedPreferences? = null
     private var vm: SketchVirtualMachine? = null
-    private var running = false
-    private var startedAt = 0L
     private val pinModes = mutableMapOf<Int, String>()
     private val pinValues = mutableMapOf<Int, Int>()
     private val pwmValues = mutableMapOf<Int, Int>()
@@ -909,7 +914,7 @@ object SketchRuntimeSession {
     private var buttonProvider: () -> Boolean = { false }
     private val logLines = ArrayDeque<String>()
     private var serialPending = ""
-    private var virtualMicros = 0L
+    private val simulationClock = NovalSimulationClock()
     private var triggerHighAtMicros: Long? = null
     private var ultrasonicTriggerReady = false
     private val servoAngles = mutableMapOf<Int, Int>()
@@ -917,13 +922,19 @@ object SketchRuntimeSession {
 
     private val loopTask = object : Runnable {
         override fun run() {
-            if (!running) return
+            val generation = activeGeneration
+            if (!running || generation != requestedGeneration) return
             try {
                 val wait = vm?.loopOnce() ?: 50L
+                if (!running || generation != requestedGeneration) return
                 publishState()
-                handler.postDelayed(this, wait.coerceIn(15L, 2_000L))
+                // Android is not a hard real-time OS. A 1 ms floor avoids a
+                // busy loop while allowing sub-15 ms sketches to progress.
+                handler.postDelayed(this, wait.coerceIn(1L, 2_000L))
             } catch (e: Exception) {
-                stopInternal("RUNTIME ERROR: ${e.message ?: "kesalahan tidak diketahui"}")
+                if (generation == requestedGeneration) {
+                    stopInternal("RUNTIME ERROR: ${e.message ?: "kesalahan tidak diketahui"}")
+                }
             }
         }
     }
@@ -941,54 +952,75 @@ object SketchRuntimeSession {
     ): SketchBuildResult {
         val result = ArduinoSketchCompiler.build(source)
         val program = result.program as? SketchProgram ?: return result
-        stop()
-        preferences = context.applicationContext.getSharedPreferences("noval_3d_workspace", Context.MODE_PRIVATE)
-        distanceProvider = distance
-        buttonProvider = button
-        pinModes.clear()
-        pinValues.clear()
-        pwmValues.clear()
-        servoAngles.clear()
-        toneFrequencies.clear()
-        virtualMicros = 0L
-        triggerHighAtMicros = null
-        ultrasonicTriggerReady = false
-        servoAngle = 0
-        buzzer = false
-        oled1 = "SKETCH BERJALAN"
-        oled2 = "Menunggu loop()..."
-        lcdDisplay = NovalLcdDisplay()
-        lcdBegun = false
-        lcdHasFrame = false
-        logLines.clear()
-        serialPending = ""
-        startedAt = SystemClock.elapsedRealtime()
-        vm = SketchVirtualMachine(program, createIo())
-        preferences?.edit()
-            ?.putString("sketch_compiled_source", source)
-            ?.putBoolean("sketch_running", true)
-            ?.apply()
-        running = true
-        try {
-            vm?.setup()
-            appendLog("BUILD VIRTUAL OK • setup() dijalankan.")
-            publishState()
-            handler.post(loopTask)
-            return SketchBuildResult(true, "SKETCH BERJALAN • mode virtual ESP32.")
-        } catch (e: Exception) {
-            stopInternal("SETUP ERROR: ${e.message ?: "kesalahan"}")
-            return SketchBuildResult(false, e.message ?: "Gagal menjalankan setup().")
+        val generation = synchronized(generationLock) {
+            requestedGeneration += 1L
+            requestedGeneration
         }
+        handler.removeCallbacks(loopTask)
+        handler.post {
+            if (generation != requestedGeneration) return@post
+            activeGeneration = generation
+            running = false
+            preferences = context.applicationContext.getSharedPreferences(
+                "noval_3d_workspace", Context.MODE_PRIVATE
+            )
+            distanceProvider = distance
+            buttonProvider = button
+            pinModes.clear()
+            pinValues.clear()
+            pwmValues.clear()
+            servoAngles.clear()
+            toneFrequencies.clear()
+            simulationClock.reset()
+            triggerHighAtMicros = null
+            ultrasonicTriggerReady = false
+            servoAngle = 0
+            buzzer = false
+            oled1 = "SKETCH BERJALAN"
+            oled2 = "Menunggu loop()..."
+            lcdDisplay = NovalLcdDisplay()
+            lcdBegun = false
+            lcdHasFrame = false
+            synchronized(logLock) { logLines.clear() }
+            serialPending = ""
+            vm = SketchVirtualMachine(program, createIo())
+            preferences?.edit()
+                ?.putString("sketch_compiled_source", source)
+                ?.putBoolean("sketch_running", true)
+                ?.apply()
+            running = true
+            try {
+                vm?.setup()
+                if (generation != requestedGeneration) {
+                    running = false
+                    return@post
+                }
+                appendLog("BUILD VIRTUAL OK • setup() dijalankan pada worker simulasi.")
+                publishState()
+                handler.post(loopTask)
+            } catch (e: Exception) {
+                if (generation == requestedGeneration) {
+                    stopInternal("SETUP ERROR: ${e.message ?: "kesalahan"}")
+                }
+            }
+        }
+        return SketchBuildResult(
+            true,
+            "SKETCH DIJADWALKAN • setup() berjalan pada thread simulasi terpisah."
+        )
     }
 
     fun stop() {
-        if (running) stopInternal("Sketch dihentikan.")
-        else handler.removeCallbacks(loopTask)
+        synchronized(generationLock) { requestedGeneration += 1L }
+        handler.removeCallbacks(loopTask)
+        handler.post {
+            stopInternal("Sketch dihentikan.")
+        }
     }
 
     fun isRunning(): Boolean = running
 
-    fun consoleText(): String = logLines.joinToString("\n")
+    fun consoleText(): String = synchronized(logLock) { logLines.joinToString("\n") }
 
     fun loadSavedSource(context: Context, tab: Int = 1): String {
         val key = if (tab == 2) "sketch_source_2" else "sketch_source"
@@ -1023,9 +1055,10 @@ object SketchRuntimeSession {
             if (pin in 34..39 && normalized in setOf("INPUT_PULLUP", "INPUT_PULLDOWN")) {
                 throw SketchRuntimeException("GPIO$pin tidak memiliki pull-up/pull-down internal pada ESP32 klasik.")
             }
-            // Changing pin configuration disables stale PWM and initializes the output LOW.
+            // Clear stale peripherals and apply the correct default input/output level.
             pwmValues.remove(pin)
-            pinValues[pin] = 0
+            val initialLevel = NovalGpioLogic.initialLevel(normalized)
+            if (initialLevel == null) pinValues.remove(pin) else pinValues[pin] = initialLevel
             pinModes[pin] = normalized
             appendLog("GPIO$pin mode $normalized")
         }
@@ -1038,7 +1071,10 @@ object SketchRuntimeSession {
                 if (pin in 34..39) {
                     throw SketchRuntimeException("GPIO$pin hanya input; digitalWrite() tidak dapat mengubah level pin.")
                 }
-                pinModes[pin] = if (level == 1) "INPUT_PULLUP" else "INPUT"
+                val inputMode = if (level == 1) "INPUT_PULLUP" else "INPUT"
+                pinModes[pin] = inputMode
+                val initialLevel = NovalGpioLogic.initialLevel(inputMode)
+                if (initialLevel == null) pinValues.remove(pin) else pinValues[pin] = initialLevel
                 appendLog("GPIO$pin pull-up ${if (level == 1) "AKTIF" else "NONAKTIF"} (pin masih INPUT)")
                 return
             }
@@ -1048,11 +1084,12 @@ object SketchRuntimeSession {
             pinValues[pin] = level
             if (pin == 26) {
                 if (level == 1 && previous == 0) {
-                    triggerHighAtMicros = virtualMicros
+                    triggerHighAtMicros = simulationClock.micros()
                     ultrasonicTriggerReady = false
                 } else if (level == 0 && previous == 1) {
                     val started = triggerHighAtMicros
-                    val pulseWidth = if (started == null) 0L else (virtualMicros - started).coerceAtLeast(0L)
+                    val now = simulationClock.micros()
+                    val pulseWidth = if (started == null) 0L else (now - started).coerceAtLeast(0L)
                     ultrasonicTriggerReady = pulseWidth >= 10L
                     triggerHighAtMicros = null
                     appendLog(if (ultrasonicTriggerReady) "HC-SR04 TRIG valid: ${pulseWidth} µs" else "HC-SR04 TRIG terlalu pendek: ${pulseWidth} µs")
@@ -1103,21 +1140,28 @@ object SketchRuntimeSession {
             val timeout = timeoutMicros.coerceAtLeast(0L)
             if (preferences?.getBoolean("device_sensor_connected", false) != true) {
                 appendLog("HC-SR04 tidak terhubung lengkap pada rangkaian 3D; pulseIn() timeout.")
-                virtualMicros += timeout
+                simulationClock.advanceMicros(timeout)
                 return 0L
             }
             if (!ultrasonicTriggerReady) {
                 appendLog("HC-SR04 belum menerima pulsa TRIG minimal 10 µs; pulseIn() timeout.")
-                virtualMicros += timeout
+                simulationClock.advanceMicros(timeout)
                 return 0L
             }
-            val echoMicros = distanceProvider().coerceIn(2, 200) * 58L
+            val distanceCm = distanceProvider()
+            val airTemperature = preferences?.getFloat(
+                "air_temp_c", NovalHcSr04Model.DEFAULT_AIR_TEMPERATURE_C.toFloat()
+            )?.toDouble() ?: NovalHcSr04Model.DEFAULT_AIR_TEMPERATURE_C
             ultrasonicTriggerReady = false
-            if (echoMicros > timeout) {
-                virtualMicros += timeout
+            val echoMicros = NovalHcSr04Model.measurePulseMicros(
+                distanceCm, airTemperature, timeout
+            )
+            if (echoMicros == 0L) {
+                appendLog("HC-SR04 tidak menerima echo sebelum timeout pada jarak ${distanceCm} cm.")
+                simulationClock.advanceMicros(timeout)
                 return 0L
             }
-            virtualMicros += echoMicros
+            simulationClock.advanceMicros(echoMicros)
             return echoMicros
         }
 
@@ -1217,25 +1261,27 @@ object SketchRuntimeSession {
         }
 
         override fun delayMillis(milliseconds: Long) {
-            virtualMicros += milliseconds.coerceAtLeast(0L) * 1_000L
+            val safe = milliseconds.coerceAtLeast(0L)
+            simulationClock.advanceMicros(
+                if (safe > Long.MAX_VALUE / 1_000L) Long.MAX_VALUE else safe * 1_000L
+            )
         }
 
         override fun delayMicroseconds(microseconds: Long) {
-            virtualMicros += microseconds.coerceAtLeast(0L)
+            simulationClock.advanceMicros(microseconds)
         }
 
-        override fun micros(): Long {
-            val wallClockMicros = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L) * 1_000L
-            return maxOf(wallClockMicros, virtualMicros)
-        }
+        override fun micros(): Long = simulationClock.micros()
     }
 
     private fun appendLog(message: String) {
         val clean = message.replace("\r", "")
         if (clean.isEmpty()) return
-        clean.split("\n").forEach { line ->
-            logLines.addLast(line)
-            while (logLines.size > 120) logLines.removeFirst()
+        synchronized(logLock) {
+            clean.split("\n").forEach { line ->
+                logLines.addLast(line)
+                while (logLines.size > 120) logLines.removeFirst()
+            }
         }
         preferences?.edit()?.putString("sketch_console", consoleText())?.apply()
     }
@@ -1261,7 +1307,7 @@ object SketchRuntimeSession {
             .put("toneHz", JSONObject(toneFrequencies.mapKeys { it.key.toString() }))
             .put("pwmResolutionBits", NovalPwmModel.RESOLUTION_BITS)
             .put("pwmMaxDuty", NovalPwmModel.MAX_DUTY)
-            .put("virtualMicros", virtualMicros)
+            .put("virtualMicros", simulationClock.micros())
             .put("ultrasonicTriggerReady", ultrasonicTriggerReady)
         val p = preferences ?: return
         val revision = p.getLong("sketch_revision", 0L) + 1L
