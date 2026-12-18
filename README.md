@@ -8,7 +8,7 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
 - Native OpenGL ES 2.0 3D workbench with orbit/zoom camera, component models, breadboard-hole snapping, rotation, and footprint collision rejection.
 - Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
-- Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime, Serial Monitor, pin mode/output/input state, HC-SR04 pulse timing, ADC/PWM input/output, circuit-aware 3D component responses, .ino export, and USB-OTG ESP32 firmware flashing.
+- Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime on a dedicated worker thread, monotonic `millis()`/`micros()` clock, Serial Monitor, GPIO/PWM state, temperature-aware HC-SR04 echo timing (2–400 cm), ADC input, circuit-aware 3D component responses, `.ino` export, and USB-OTG ESP32 firmware flashing.
 - 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, and four-pin tactile pushbutton.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
