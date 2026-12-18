@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.8.0
+## Current development stage: 1.9.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -18,6 +18,16 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v1.9.0 — Runtime terpisah dan sensor HC-SR04 berbasis waktu
+
+- Sketch `setup()` dan `loop()` kini dieksekusi pada worker thread tersendiri, bukan Android UI thread. Perintah RUN menjadwalkan setup; status dan log diperbarui ketika worker benar-benar menjalankan sketch. STOP membatalkan generasi runtime yang sedang berjalan agar callback lama tidak memulai loop kembali.
+- `millis()`, `micros()`, `delay()`, `delayMicroseconds()`, pulsa TRIG, dan waktu ECHO menggunakan satu jam monotonik. Delay pada `setup()` juga dihormati sebelum `loop()` pertama.
+- HC-SR04 menghitung lebar ECHO dari waktu tempuh pulang-pergi suara dengan pendekatan kecepatan bunyi udara `331.3 + 0.606 × suhu(°C)` m/s. Rentang model nominal 2–400 cm; slider suhu -10 sampai 50 °C mengubah waktu pantulan. `pulseIn()` mengembalikan 0 saat sensor tidak tersambung, trigger tidak valid, target di luar rentang, atau timeout habis.
+- `pinMode(INPUT_PULLUP)` sekarang memulai pin pada HIGH, `INPUT_PULLDOWN` pada LOW, `OUTPUT` pada LOW, dan `INPUT` melepaskan level internal tersimpan. Pengujian regresi ditambahkan untuk mengunci perilaku ini.
+- CI menambah uji jam monotonik, akumulasi delay, rentang sensor, variasi suhu, timeout, dan level awal GPIO.
+
+**Batas real-time v1.9.0:** Android bukan sistem real-time; penjadwalan worker memiliki resolusi praktis minimum sekitar 1 ms dan tidak menjamin ketepatan mikrodetik. HC-SR04 adalah model akustik ideal satu-target, belum mensimulasikan pantulan multipath, sudut objek, blind zone fisik, noise, atau variasi sensor. Interpreter tetap Arduino C++ subset, bukan CPU Xtensa/FreeRTOS lengkap.
 
 ## v1.8.0 — Visualisasi PWM 8-bit
 
