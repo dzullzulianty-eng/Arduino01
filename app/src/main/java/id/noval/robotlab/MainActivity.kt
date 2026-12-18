@@ -375,11 +375,12 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         val cy = (y1 + y2) / 2f
         val bodyLength = min(24f, max(12f, distance * 0.56f))
         c.save()
-        c.rotate(angle, cx, cy)
+        c.translate(cx, cy)
+        c.rotate(angle)
         stroke(Color.rgb(158, 123, 72), 1.2f)
-        c.drawLine(x1, cy, cx - bodyLength / 2f, cy, p)
-        c.drawLine(cx + bodyLength / 2f, cy, x2, cy, p)
-        rr(c, rect(cx - bodyLength / 2f, cy - 3.7f, cx + bodyLength / 2f, cy + 3.7f), 3f, Color.rgb(210, 185, 139), Color.rgb(138, 112, 77))
+        c.drawLine(-distance / 2f, 0f, -bodyLength / 2f, 0f, p)
+        c.drawLine(bodyLength / 2f, 0f, distance / 2f, 0f, p)
+        rr(c, rect(-bodyLength / 2f, -3.7f, bodyLength / 2f, 3.7f), 3f, Color.rgb(210, 185, 139), Color.rgb(138, 112, 77))
         val bands = if (placement.value == "1kΩ") {
             listOf(Color.rgb(115, 69, 39), Color.rgb(38, 42, 43), Color.rgb(185, 55, 42), Color.rgb(197, 157, 61))
         } else {
@@ -567,12 +568,13 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     }
 
     private fun runDemo() {
-        val missing = expected.filter { need -> wires.none { same(it, need) } }
-        val extra = wires.filter { wire -> expected.none { same(wire, it) } }
-        if (missing.isNotEmpty() || extra.isNotEmpty()) {
+        val validation = validateCircuit()
+        if (!validation.passed) {
             simulationRunning = false
             simulationError = true
-            simulationLog = "Perlu ${expected.size} koneksi benar; kurang ${missing.size}, salah ${extra.size}."
+            simulationLog = validation.shortedNets.firstOrNull()
+                ?: validation.resistorIssues.firstOrNull()
+                ?: "Jaringan belum lengkap: ${validation.missingNets.joinToString(", ")}."
             statusMessage = simulationLog
             invalidate()
             return
