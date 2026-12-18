@@ -512,12 +512,14 @@ def audit_android_and_docs() -> None:
             and "device_buzzer_signal_period_us" in live_monitor,
             "Live monitor must show actual servo position and buzzer waveform telemetry")
     for marker in ("MIN_CAPACITANCE_FARADS", "MAX_CAPACITANCE_FARADS",
-                   "fun stepBackwardEuler", "capacitanceFarads / dtSeconds",
+                   "fun digitalOutputVoltage", "fun stepBackwardEuler", "capacitanceFarads / dtSeconds",
                    "currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds",
                    "storedEnergyMilliJoules", "TransientResistorResult",
                    "powerMilliwatts = drop * drop / resistor.resistanceOhms * 1_000.0"):
         require(marker in transient_model, f"Transient RC solver missing: {marker}")
-    for marker in ("rcChargingFirstBackwardEulerStepMatchesCompanionModel",
+    for marker in ("gpioOutputSourceTracksDigitalHighAndLowLevels",
+                   "gpioPwmUsesAverageDutyVoltageForSlowRcLoads",
+                   "rcChargingFirstBackwardEulerStepMatchesCompanionModel",
                    "rcChargingIsMonotonicAndApproachesSupplyWithoutOvershoot",
                    "rcDischargeUsesStoredCapacitorVoltageAndCorrectCurrentDirection",
                    "capacitorRetainsChargeWhenNoLeakagePathExists",
@@ -530,6 +532,10 @@ def audit_android_and_docs() -> None:
     require('CAPACITOR("Kapasitor C1 • 100µF"' in scene3d
             and 'Triple("cap-plus"' in scene3d and 'Triple("cap-minus"' in scene3d,
             "3D workbench must expose a polarized capacitor with two distinct terminals")
+    require("digitalOutputVoltage(" in scene3d
+            and "ESP32 GPIO$pin OUTPUT" in scene3d
+            and "tone.optInt(key, 0) > 0" in scene3d,
+            "RC solver must receive live digital GPIO and averaged PWM/tone output levels")
     require("advanceTransientCircuit()" in scene3d
             and "NovalTransientElectricalModel.stepBackwardEuler" in scene3d
             and "buildUnionFind()" in scene3d
@@ -572,6 +578,8 @@ def audit_android_and_docs() -> None:
             "README must document 3D placement and collision behavior")
     require("Contoh latihan RC C1 100 µF" in readme
             and "Backward Euler" in readme
+            and "GPIO25 HIGH" in readme
+            and "tegangan rata-rata" in readme
             and "RC C1" in readme,
             "README must document the transient RC lesson and limitations")
     for name, content in (("README.md", readme), ("wokwi/README.md", wokwi_readme)):
