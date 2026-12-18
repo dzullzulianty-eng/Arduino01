@@ -67,6 +67,7 @@ internal object NovalTransientElectricalModel {
     private const val MAX_RESISTANCE_OHMS = 1e12
     private const val MIN_CAPACITANCE_FARADS = 1e-12
     private const val MAX_CAPACITANCE_FARADS = 10.0
+    const val ILLUSTRATIVE_C1_ESR_OHMS = 2.0
     private const val MIN_LEAKAGE_RESISTANCE_OHMS = 1.0
     private const val MAX_LEAKAGE_RESISTANCE_OHMS = 1e12
     private const val MAX_ESR_OHMS = 1e6
