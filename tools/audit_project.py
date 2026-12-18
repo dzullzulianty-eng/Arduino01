@@ -180,8 +180,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 7' in gradle and 'versionName = "0.6.0"' in gradle,
-            "Android project version should be 0.6.0")
+    require('versionCode = 8' in gradle and 'versionName = "0.7.0"' in gradle,
+            "Android project version should be 0.7.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -210,7 +210,7 @@ def audit_android_and_docs() -> None:
             "NPN custom chip switch code missing")
     require('android:label="NOVAL Robot Lab"' in manifest,
             "Android app label mismatch")
-    require("Current development stage: 0.6.0" in readme,
+    require("Current development stage: 0.7.0" in readme,
             "README version mismatch")
     for name, content in (("README.md", readme), ("wokwi/README.md", wokwi_readme)):
         require("GPIO26" in content, f"{name}: GPIO26 trigger mapping missing")
