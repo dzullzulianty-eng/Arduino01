@@ -31,6 +31,7 @@ constexpr int SCREEN_HEIGHT = 64;
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 Servo gateServo;
+bool displayReady = false;
 
 float readDistanceCm() {
   digitalWrite(TRIG_PIN, LOW);
@@ -47,6 +48,9 @@ float readDistanceCm() {
 }
 
 void showStatus(float distanceCm, bool obstacleDetected) {
+  if (!displayReady) {
+    return;
+  }
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   display.setTextSize(1);
@@ -82,7 +86,8 @@ void setup() {
   digitalWrite(BUZZER_PIN, LOW);
 
   Wire.begin(OLED_SDA, OLED_SCL);
-  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+  displayReady = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  if (!displayReady) {
     Serial.println(F("OLED initialization failed"));
   } else {
     display.clearDisplay();
