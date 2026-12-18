@@ -70,8 +70,9 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private val yellow = Color.rgb(235, 185, 83)
 
     // 30-pin ESP32 DevKit V1 style layout. GPIO34/35/36/39 are input-only.
-    private val leftPins = listOf("3V3", "EN", "GPIO36", "GPIO39", "GPIO34", "GPIO35", "GPIO32", "GPIO33", "GPIO25", "GPIO26", "GPIO27", "GPIO14", "GPIO12", "GND", "GPIO13")
-    private val rightPins = listOf("VIN5V", "GND2", "GPIO23", "GPIO22", "GPIO1", "GPIO3", "GPIO21", "GND3", "GPIO19", "GPIO18", "GPIO5", "GPIO17", "GPIO16", "GPIO4", "GPIO15")
+    // Physical order for common DOIT ESP32 DevKit V1 30-pin boards, antenna at top / USB at bottom.
+    private val leftPins = listOf("EN", "GPIO36", "GPIO39", "GPIO34", "GPIO35", "GPIO32", "GPIO33", "GPIO25", "GPIO26", "GPIO27", "GPIO14", "GPIO12", "GPIO13", "GND", "VIN5V")
+    private val rightPins = listOf("GPIO23", "GPIO22", "GPIO1", "GPIO3", "GPIO21", "GPIO19", "GPIO18", "GPIO5", "GPIO17", "GPIO16", "GPIO4", "GPIO2", "GPIO15", "GND2", "3V3")
 
     private val modules = listOf(
         Module("OLED 0.96 INCI • SSD1306 I²C", "Layar status NOVAL • alamat umum 0x3C", listOf(
@@ -334,7 +335,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             val cy = startY + i * pitch
             pinRects["esp-$name"] = rect(x + 3f, cy - 5f, x + 24f, cy + 5f)
             val isGnd = name == "GND"
-            val isPower = name == "3V3"
+            val isPower = name == "VIN5V"
             rr(c, rect(x + 8f, cy - 3.2f, x + 15f, cy + 3.2f), 2f,
                 if ("esp-$name" == selected) Color.WHITE else if (isGnd) Color.rgb(94, 100, 107) else if (isPower) Color.rgb(220, 174, 77) else Color.rgb(201, 177, 111))
             txt(c, name, x + 19f, cy + 2.6f, if (name.length > 5) 6.2f else 7f,
@@ -344,7 +345,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             val cy = startY + i * pitch
             pinRects["esp-$name"] = rect(x + w - 24f, cy - 5f, x + w - 3f, cy + 5f)
             val isGround = name.startsWith("GND")
-            val isPower = name == "VIN5V"
+            val isPower = name == "3V3"
             rr(c, rect(x + w - 15f, cy - 3.2f, x + w - 8f, cy + 3.2f), 2f,
                 if ("esp-$name" == selected) Color.WHITE else if (isGround) Color.rgb(94, 100, 107) else if (isPower) Color.rgb(220, 174, 77) else Color.rgb(201, 177, 111))
             val label = if (name == "VIN5V") "VIN/5V" else name
