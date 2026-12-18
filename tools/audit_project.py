@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 22' in gradle and 'versionName = "1.6.0"' in gradle,
-            "Android project version should be 1.6.0")
+    require('versionCode = 23' in gradle and 'versionName = "1.7.0"' in gradle,
+            "Android project version should be 1.7.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -285,16 +285,34 @@ def audit_android_and_docs() -> None:
             "3D outputs must refresh when circuit wiring changes without a sketch revision")
     require("powerDomainFaults" in scene3d and "device_power_fault" in scene3d,
             "3D checker/runtime must detect incompatible 3V3-to-5V power-domain wiring")
-    require("calculateDividerVoltage(5.0, 1_000.0, 1_500.0)" in scene3d,
-            "HC-SR04 ECHO divider telemetry calculation is missing")
+    require("solveDcNetwork" in scene3d and "DcResistor(\"R1\"" in scene3d,
+            "3D assembly must feed actual resistor branches into the DC network solver")
+    require("externalSupplyGrounded" in scene3d and 'same("ext5-gnd", "esp-GND")' in scene3d,
+            "External supply must not be assumed common-ground before its GND wire is connected")
+    require("echoSourceActive" in scene3d and "echoInputFault" in scene3d and "3.3 + 1e-6" in scene3d,
+            "Unprotected 5 V HC-SR04 ECHO input must be detected before GPIO34")
+    require('uf.union(nodeForEndpoint("esp-GND"), nodeForEndpoint("esp-GND2"))' in scene3d,
+            "ESP32 board GND pins must share their internal ground net")
     for marker in ("currentMilliAmps", "upperPowerMilliwatts", "lowerPowerMilliwatts",
-                   "isFinite()", "powerDomainFaults"):
+                   "isFinite()", "powerDomainFaults", "solveDcNetwork", "solveLinearSystem",
+                   "DcVoltageSource", "DcResistor", "DcBranchResult", "floatingNodes",
+                   "sourceConflicts", "BYPASSED", "FLOATING", "powerMilliwatts"):
         require(marker in electrical_model, f"Electrical calculation model missing: {marker}")
     for marker in ("hcSr04EchoDividerMatchesExpectedSafeLevel",
                    "dividerRejectsInvalidResistanceAndNonFiniteSource",
                    "zeroVoltSourceProducesZeroOutputAndDissipation",
                    "powerDomainCrossConnectionIsReported",
-                   "separatedPowerDomainsAreNotReportedAsFault"):
+                   "separatedPowerDomainsAreNotReportedAsFault",
+                   "dcSolverCalculatesDividerFromActualResistorBranches",
+                   "dcSolverAllowsDifferentFixedVoltagesThroughAResistor",
+                   "dcSolverDetectsFixedSourcesCollapsedOntoOneNet",
+                   "dcSolverMarksUnpoweredResistorNetworkAsFloating",
+                   "dcSolverReportsResistorBypassedByIdealWire",
+                   "dcSolverRejectsImpossibleResistors",
+                   "dcSolverHandlesAThreeResistorBridgeWithoutLosingKcl",
+                   "dcSolverReportsBranchVoltageDropAndPowerForEachResistor",
+                   "dcSolverCanExposeAnUnprotectedFiveVoltEchoInput",
+                   "dcSolverAllowsTwoSupplyRailsToBeResistorConnectedWithoutCallingItAShort"):
         require(marker in electrical_tests, f"Electrical JVM regression test missing: {marker}")
     require("testDebugUnitTest" in read(".github/workflows/android-build.yml"),
             "Android CI must execute the electrical model JVM tests")
@@ -302,10 +320,12 @@ def audit_android_and_docs() -> None:
     require("NovalLiveMonitor.render(prefs)" in sketch_ui and "LIVE GPIO / CIRCUIT MONITOR" in sketch_ui,
             "Sketch IDE live GPIO/circuit monitor UI is missing")
     for field in ("device_oled_connected", "device_sensor_connected", "device_servo_connected",
-                  "device_buzzer_connected", "device_button_connected", "device_led_direct_connected", "device_power_fault"):
-        require(field in live_monitor, f"Live monitor is missing circuit flag: {field}")
+                  "device_buzzer_connected", "device_button_connected", "device_led_direct_connected",
+                  "device_power_fault", "device_echo_input_fault", "device_dc_network_node_count",
+                  "device_dc_network_resistor_count", "device_dc_network_floating_count"):
+        require(field in live_monitor or field in scene3d, f"Live monitor/circuit model is missing: {field}")
     for marker in ("pin(25)", "pin(26)", "pin(27)", "buttonState", "echoState",
-                   'optInt("18"', 'optInt("23"', "analog_input_32", "device_echo_divider_voltage_v", "ECHO HIGH CALC"):
+                   'optInt("18"', 'optInt("23"', "analog_input_32", "device_echo_divider_voltage_v", "DC NETWORK:", "BRANCH:", "ECHO INPUT OVER 3.3V"):
         require(marker in live_monitor, f"Live monitor is missing GPIO channel: {marker}")
     require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
             "Sketch IDE must expose its supported coding API and running state")
@@ -342,7 +362,7 @@ def audit_android_and_docs() -> None:
             "Virtual GPIO runtime and physical firmware limitations must be disclosed")
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 1.6.0" in readme,
+    require("Current development stage: 1.7.0" in readme,
             "README version mismatch")
     require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
             "README must document sketch editor/runtime workflow")

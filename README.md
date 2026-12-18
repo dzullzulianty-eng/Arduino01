@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 1.6.0
+## Current development stage: 1.7.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -19,6 +19,16 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
 
+## v1.7.0 — Solver jaringan DC resistif
+
+- Resistor R1–R4 yang benar-benar ditempatkan kini menjadi cabang resistif tersendiri. Kabel, terminal dan strip breadboard menentukan node pada setiap kaki; resistor tidak diperlakukan sebagai kabel ideal.
+- Solver nodal DC menghitung tegangan node, beda potensial, arus, dan disipasi daya masing-masing resistor. Sumber model meliputi ESP32 3.3 V, VIN/5 V, modul catu eksternal 5 V (hanya setelah GND eksternal disatukan ke GND ESP32), dan ECHO HIGH nominal 5 V ketika sensor diberi catu dengan benar.
+- Jaringan tanpa referensi sumber ditandai FLOATING; resistor yang kedua kakinya berada pada node yang sama ditandai BYPASSED; nilai resistor yang tidak valid ditolak; dua sumber ideal yang berbeda tegangannya pada node yang sama menghasilkan SOURCE CONFLICT.
+- Panel IDE memperlihatkan jumlah node/cabang, jumlah node floating, arus setiap cabang, hasil ECHO HIGH pada GPIO34, dan peringatan jika tegangan yang dihitung di GPIO34 melebihi 3.3 V.
+- CI menjalankan unit test untuk pembagi ECHO berbasis topologi resistor, jaringan resistor bercabang, arus, daya, node floating, resistor bypass, input tidak valid, konflik sumber, serta kasus ECHO 5 V tanpa pembagi.
+
+**Batas model v1.7.0:** solver menghitung jaringan resistor linear DC dengan sumber tegangan ideal. LED, dioda, kurva transistor, kapasitor, induktor, resistansi kabel, beban dinamis, suhu, toleransi, noise, dan respons transien belum dimodelkan sebagai elemen SPICE. Hasilnya adalah simulasi pembelajaran, bukan pengukuran perangkat fisik atau pengganti pemeriksaan rangkaian nyata.
+
 ## v1.6.0 — Diagnostik listrik dan sinkronisasi rangkaian
 
 - Output 3D kini disinkronkan terhadap perubahan wiring/komponen, bukan hanya perubahan sketch. Menyambung atau melepas kabel akan dievaluasi ulang pada frame berikutnya.
@@ -32,7 +42,7 @@ IDE kini menampilkan **LIVE GPIO / CIRCUIT MONITOR** yang diperbarui saat sketch
 
 Panel ini membaca status runtime dan hasil pemeriksa jaringan kabel yang sama dengan meja kerja 3D. Sinyal HIGH pada GPIO tidak otomatis berarti komponen menyala: status koneksi bebannya tetap ditampilkan terpisah. Ini memudahkan diagnosis seperti kabel putus, modul belum terpasang, atau sketch belum mengatur pin.
 
-Monitor ini adalah indikator keadaan logika virtual, bukan logic analyzer berkecepatan tinggi atau alat ukur listrik. Di v1.6.0 hanya kalkulasi ideal pembagi ECHO yang dihitung. Rangkaian umum, LED/transistor, tegangan analog, noise, toleransi komponen, dan waktu propagasi belum diselesaikan dengan SPICE; hasilnya tetap model pembelajaran.
+Monitor ini adalah indikator keadaan logika virtual, bukan logic analyzer berkecepatan tinggi atau alat ukur listrik. Versi 1.7.0 memiliki solver jaringan resistor DC linear. LED/transistor nonlinear, tegangan analog dinamis, noise, toleransi komponen, dan waktu propagasi belum dihitung penuh; hasilnya tetap model pembelajaran.
 
 ## NOVAL SKETCH IDE — coding dan virtual run
 
@@ -75,7 +85,7 @@ Pemeriksaan 3D menguji jaringan 3V3, 5V, GND, I²C, HC-SR04, servo, buzzer, pemb
 **RUN DEMO** berjalan setelah jaringan wajib lolos. Slider JARAK mengubah input sensor virtual; tombol uji mengubah GPIO33. OLED menampilkan status, horn servo bergerak, buzzer dan LED merespons kondisi alarm.
 
 ### Batas realisme dan keselamatan
-Ini adalah simulator pembelajaran native OpenGL ES dan logika Kotlin, bukan SPICE penuh atau emulator CPU ESP32 yang menjalankan sketch Arduino C++. Perilaku komponen mengikuti model rangkaian NOVAL; bukan pengukuran listrik fisik. Hanya pembagi ECHO yang memiliki perhitungan ideal tegangan/arus; rangkaian umum, temperatur, toleransi pabrik dan timing analog belum dihitung menyeluruh. Ukuran, pitch, dan paket komponen adalah pendekatan dan harus dicocokkan dengan datasheet/barang fisik. GPIO ESP32 tidak tahan 5V; gunakan pembagi ECHO R1/R2, servo memakai 5V eksternal dengan GND bersama, dan jangan gunakan jalur LED untuk motor/relay. Urutan kaki 2N2222 berbeda menurut paket/pabrikan; B/C/E adalah nama fungsi, bukan pinout universal.
+Ini adalah simulator pembelajaran native OpenGL ES dan logika Kotlin, bukan SPICE penuh atau emulator CPU ESP32 yang menjalankan sketch Arduino C++. Perilaku komponen mengikuti model rangkaian NOVAL; bukan pengukuran listrik fisik. Versi 1.7.0 menghitung jaringan resistor linear DC; rangkaian nonlinear, temperatur, toleransi pabrik dan timing analog belum dihitung menyeluruh. Ukuran, pitch, dan paket komponen adalah pendekatan dan harus dicocokkan dengan datasheet/barang fisik. GPIO ESP32 tidak tahan 5V; gunakan pembagi ECHO R1/R2, servo memakai 5V eksternal dengan GND bersama, dan jangan gunakan jalur LED untuk motor/relay. Urutan kaki 2N2222 berbeda menurut paket/pabrikan; B/C/E adalah nama fungsi, bukan pinout universal.
 
 ## Meja kerja 3D native
 

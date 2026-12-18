@@ -757,6 +757,9 @@ private class Noval3DRenderer(
         if (same("esp-3V3", "esp-GND")) shorts.add("3V3 tersambung langsung ke GND")
         if (same("ext5-vcc", "esp-GND")) shorts.add("+5V tersambung langsung ke GND")
         if (same("esp-VIN5V", "esp-GND")) shorts.add("VIN/5V tersambung langsung ke GND")
+        if (parts.any { it.kind == PartKind.POWER && it.placed } && same("ext5-vcc", "ext5-gnd")) {
+            shorts.add("Suplai eksternal +5V tersingkat langsung ke GND modul.")
+        }
         shorts.addAll(NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) })
         return Check3DResult(missing.distinct(), issues.distinct(), shorts.distinct())
     }
@@ -764,6 +767,8 @@ private class Noval3DRenderer(
     private fun buildUnionFind(includeButtonPress: Boolean = true): CircuitUnionFind {
         val uf = CircuitUnionFind()
         wires.forEach { uf.union(nodeForEndpoint(it.from), nodeForEndpoint(it.to)) }
+        // Both GND pins on the same ESP32 development board share the PCB ground plane.
+        uf.union(nodeForEndpoint("esp-GND"), nodeForEndpoint("esp-GND2"))
         if (parts.any { it.kind == PartKind.BUTTON && it.placed }) {
             uf.union(nodeForEndpoint("btn-a1"), nodeForEndpoint("btn-a2"))
             uf.union(nodeForEndpoint("btn-b1"), nodeForEndpoint("btn-b2"))
@@ -1084,12 +1089,59 @@ private class Noval3DRenderer(
             same("npn-emitter", "esp-GND") &&
             resistorBridge("esp-GPIO27", "npn-base", "r4-a", "r4-b")
 
-        val powerFaults = NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) }
+        fun node(id: String): String = uf.find(nodeForEndpoint(id))
+        val fixedVoltages = mutableListOf(
+            DcVoltageSource(node("esp-3V3"), 3.3, "ESP32 3V3"),
+            DcVoltageSource(node("esp-VIN5V"), 5.0, "ESP32 VIN/5V"),
+            DcVoltageSource(node("esp-GND"), 0.0, "ESP32 GND"),
+            DcVoltageSource(node("esp-GND2"), 0.0, "ESP32 GND2")
+        )
+        // External 5 V only becomes a valid shared-reference source when its GND is
+        // physically joined to the ESP32 ground network.
+        val externalSupplyGrounded = placed(PartKind.POWER) && same("ext5-gnd", "esp-GND")
+        if (externalSupplyGrounded) {
+            fixedVoltages += DcVoltageSource(node("ext5-vcc"), 5.0, "Suplai eksternal +5V")
+        }
+        // The sensor ECHO output is modelled at nominal 5 V HIGH when its supply is wired.
+        val echoSourceActive = placed(PartKind.HC_SR04) &&
+            same("esp-VIN5V", "sonar-vcc") && same("esp-GND", "sonar-gnd")
+        if (echoSourceActive) {
+            fixedVoltages += DcVoltageSource(node("sonar-echo"), 5.0, "HC-SR04 ECHO HIGH")
+        }
+
+        val resistorElements = mutableListOf<DcResistor>()
+        if (placed(PartKind.R1)) resistorElements += DcResistor("R1", node("r1-a"), node("r1-b"), 1_000.0)
+        if (placed(PartKind.R2)) resistorElements += DcResistor("R2", node("r2-a"), node("r2-b"), 1_500.0)
+        if (placed(PartKind.R3)) resistorElements += DcResistor("R3", node("r3-a"), node("r3-b"), 1_000.0)
+        if (placed(PartKind.R4)) resistorElements += DcResistor("R4", node("r4-a"), node("r4-b"), 1_000.0)
+
+        val dc = NovalElectricalModel.solveDcNetwork(fixedVoltages, resistorElements)
+        val externalSupplyShorts = if (placed(PartKind.POWER) && same("ext5-vcc", "ext5-gnd")) {
+            listOf("Suplai eksternal +5V tersingkat langsung ke GND modul.")
+        } else emptyList()
+        val powerFaults = (
+            NovalElectricalModel.powerDomainFaults { a, b -> same(a, b) } +
+                dc.sourceConflicts + externalSupplyShorts
+            ).distinct()
         val powerFaultMessage = powerFaults.firstOrNull().orEmpty()
-        val divider = if (sensorConnected && powerFaults.isEmpty()) {
-            NovalElectricalModel.calculateDividerVoltage(5.0, 1_000.0, 1_500.0)
-        } else null
+        val echoNodeVoltage = dc.nodeVoltages[node("esp-GPIO34")]
+        val echoInputFault = echoSourceActive && echoNodeVoltage != null && echoNodeVoltage > 3.3 + 1e-6
+        val echoInputFaultMessage = if (echoInputFault) {
+            "GPIO34 menerima ECHO HIGH ${"%.2f".format(java.util.Locale.US, echoNodeVoltage)} V; periksa pembagi tegangan."
+        } else ""
+        val r1Branch = dc.branches["R1"]
+        val r2Branch = dc.branches["R2"]
+        val dividerSolved = sensorConnected && powerFaults.isEmpty() && !echoInputFault &&
+            echoNodeVoltage != null && r1Branch?.status == "SOLVED" && r2Branch?.status == "SOLVED"
         val circuitRevision = preferences.getLong("circuit_revision", 0L) + 1L
+        val dcNodeCount = dc.nodeVoltages.size + dc.floatingNodes.size
+        val dcBranchSummary = dc.branches.entries
+            .sortedBy { it.key }
+            .joinToString(" • ") { (id, branch) ->
+                if (branch.status == "SOLVED") {
+                    "$id ${"%.2f".format(java.util.Locale.US, kotlin.math.abs(branch.currentMilliAmps ?: 0.0))}mA"
+                } else "$id ${branch.status}"
+            }
 
         preferences.edit()
             .putBoolean("device_sensor_connected", sensorConnected)
@@ -1101,10 +1153,19 @@ private class Noval3DRenderer(
             .putBoolean("device_led_npn_connected", ledNpnConnected)
             .putBoolean("device_power_fault", powerFaults.isNotEmpty())
             .putString("device_power_fault_message", powerFaultMessage)
-            .putFloat("device_echo_divider_voltage_v", (divider?.outputVoltage ?: 0.0).toFloat())
-            .putFloat("device_echo_divider_current_ma", (divider?.currentMilliAmps ?: 0.0).toFloat())
-            .putFloat("device_echo_r1_power_mw", (divider?.upperPowerMilliwatts ?: 0.0).toFloat())
-            .putFloat("device_echo_r2_power_mw", (divider?.lowerPowerMilliwatts ?: 0.0).toFloat())
+            .putFloat("device_echo_divider_voltage_v", if (dividerSolved) echoNodeVoltage!!.toFloat() else 0f)
+            .putFloat("device_echo_input_voltage_v", (echoNodeVoltage ?: 0.0).toFloat())
+            .putBoolean("device_echo_input_fault", echoInputFault)
+            .putString("device_echo_input_fault_message", echoInputFaultMessage)
+            .putFloat("device_echo_divider_current_ma", if (dividerSolved) kotlin.math.abs(r1Branch!!.currentMilliAmps ?: 0.0).toFloat() else 0f)
+            .putFloat("device_echo_r1_power_mw", if (dividerSolved) (r1Branch!!.powerMilliwatts ?: 0.0).toFloat() else 0f)
+            .putFloat("device_echo_r2_power_mw", if (dividerSolved) (r2Branch!!.powerMilliwatts ?: 0.0).toFloat() else 0f)
+            .putInt("device_dc_network_node_count", dcNodeCount)
+            .putInt("device_dc_network_resistor_count", resistorElements.size)
+            .putInt("device_dc_network_floating_count", dc.floatingNodes.size)
+            .putString("device_dc_network_branch_summary", dcBranchSummary)
+            .putString("device_dc_network_fault", (dc.sourceConflicts + dc.invalidResistors).joinToString(" • "))
+            .putString("device_echo_divider_status", if (dividerSolved) "SOLVED" else if (echoInputFault) "INPUT_OVER_3V3" else if (sensorConnected) "NOT_SOLVED" else "OPEN")
             .putLong("circuit_revision", circuitRevision)
             .apply()
     }

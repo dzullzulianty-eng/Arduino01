@@ -173,6 +173,7 @@ class ArduinoSketchActivity : Activity() {
                     "ADC/PWM: analogRead(), analogWrite(), ledcWrite(). ADC virtual dibaca dari nilai input pin; default 0. PWM 8-bit.\n" +
                     "Waktu/sensor: delay(), delayMicroseconds(), millis(), micros(), pulseIn(). HC-SR04 GPIO26 TRIG / GPIO34 ECHO memakai pulsa TRIG minimal 10 µs.\n" +
                     "Serial: Serial.begin(), print(), println().\n" +
+                    "Listrik DC: solver nodal untuk resistor linear R1–R4, tegangan node, arus cabang, dan daya resistor. Jaringan tanpa referensi ditandai FLOATING; resistor yang terhubung ke node sama ditandai BYPASSED.\n" +
                     "Aktuator model NOVAL: Servo.attach()/write(), tone()/noTone(), oledPrint().\n" +
                     "Matematika: map(), constrain(), min(), max(), abs(), sqrt(), round().\n" +
                     "Kontrol: if/else, for, while, break, fungsi, variabel dan operator dasar.\n\n" +
@@ -208,9 +209,9 @@ class ArduinoSketchActivity : Activity() {
             gravity = Gravity.TOP or Gravity.START
             setPadding(dp(10), dp(4), dp(10), dp(4))
             setBackgroundColor(Color.rgb(6, 13, 23))
-            maxLines = 5
+            maxLines = 7
         }
-        root.addView(liveMonitor, LinearLayout.LayoutParams(-1, dp(74)))
+        root.addView(liveMonitor, LinearLayout.LayoutParams(-1, dp(104)))
 
         val consoleHeader = TextView(this).apply {
             text = "SERIAL MONITOR / OUTPUT"
