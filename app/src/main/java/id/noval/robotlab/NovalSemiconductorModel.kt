@@ -137,7 +137,6 @@ internal object NovalSemiconductorModel {
         val saturated = betaLimitedCurrentAmps >= maximumLoadCurrentAmps
         val baseCurrentMilliAmps = baseCurrentAmps * 1_000.0
         val baseAverageMilliAmps = baseCurrentMilliAmps * dutyFraction
-        val baseResistorDrop = baseDrive
         val baseResistorPowerMilliwatts =
             baseCurrentAmps * baseCurrentAmps * baseResistanceOhms * dutyFraction * 1_000.0
 
