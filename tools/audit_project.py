@@ -517,6 +517,9 @@ def audit_android_and_docs() -> None:
                    "esrOhms", "MAX_ESR_OHMS", "fun coreNode",
                    "terminalVoltageVolts", "seriesBranchCurrentMilliAmps",
                    "esrVoltageDropVolts", "esrPowerMilliwatts",
+                   "DEFAULT_OUTPUT_RESISTANCE_OHMS = 40.0",
+                   "WARNING_CURRENT_MILLIAMPS = 20.0", "pin !in 0..33",
+                   "fun exceedsWarningCurrent",
                    "val leakageCurrentAmps = capacitor.leakageResistanceOhms?.let { voltage / it } ?: 0.0",
                    "currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds",
                    "storedEnergyMilliJoules", "TransientResistorResult",
@@ -598,6 +601,7 @@ def audit_android_and_docs() -> None:
     require("Current development stage: 2.4.0" in readme
             and "ESR kapasitor dan resistansi keluaran GPIO" in readme
             and "resistansi keluaran nominal ilustratif 40 Ω" in readme
+            and "GPIO34–39 pada ESP32 klasik ditolak sebagai keluaran" in readme
             and "ambang peringatan simulasi 20 mA" in readme
             and "Kebocoran internal dan pelepasan muatan kapasitor" in readme
             and "resistansi ekuivalen ilustratif 1 MΩ" in readme
