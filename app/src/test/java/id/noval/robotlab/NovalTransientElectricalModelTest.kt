@@ -1,0 +1,163 @@
+package id.noval.robotlab
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NovalTransientElectricalModelTest {
+    private val supply = listOf(
+        DcVoltageSource("VCC", 3.3, "ESP32 3V3"),
+        DcVoltageSource("GND", 0.0, "ESP32 GND")
+    )
+    private val resistor = listOf(DcResistor("R1", "VCC", "CAP_PLUS", 1_000.0))
+    private val capacitor = listOf(
+        TransientCapacitor("C1", "CAP_PLUS", "GND", 100e-6)
+    )
+
+    @Test
+    fun gpioOutputSourceTracksDigitalHighAndLowLevels() {
+        assertEquals(3.3, NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 1)!!, 0.0)
+        assertEquals(0.0, NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 0)!!, 0.0)
+        assertEquals(null, NovalTransientElectricalModel.digitalOutputVoltage("INPUT", 1))
+    }
+
+    @Test
+    fun gpioPwmUsesAverageDutyVoltageForSlowRcLoads() {
+        assertEquals(0.0, NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 1, 0)!!, 0.0)
+        assertEquals(3.3, NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 0, 255)!!, 0.0)
+        assertEquals(3.3 * (128.0 / 255.0),
+            NovalTransientElectricalModel.digitalOutputVoltage("OUTPUT", 1, 128)!!, 1e-9)
+    }
+
+    @Test
+    fun rcChargingFirstBackwardEulerStepMatchesCompanionModel() {
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            supply, resistor, capacitor, emptyMap(), 0.01
+        )
+        val point = result.capacitors["C1"]!!
+        assertEquals("SOLVED", point.status)
+        assertEquals(0.3, point.voltageVolts!!, 1e-9)
+        assertEquals(3.0, point.currentMilliAmps!!, 1e-9)
+        assertEquals(0.0045, point.storedEnergyMilliJoules!!, 1e-9)
+        assertEquals(0.3, result.nodeVoltages["CAP_PLUS"]!!, 1e-9)
+        assertEquals(3.0, result.resistors["R1"]!!.currentMilliAmps!!, 1e-9)
+        assertEquals(3.0, result.resistors["R1"]!!.voltageDropVolts!!, 1e-9)
+        assertEquals(9.0, result.resistors["R1"]!!.powerMilliwatts!!, 1e-9)
+    }
+
+    @Test
+    fun rcChargingIsMonotonicAndApproachesSupplyWithoutOvershoot() {
+        var previous = emptyMap<String, Double>()
+        var voltage = 0.0
+        repeat(100) {
+            val result = NovalTransientElectricalModel.stepBackwardEuler(
+                supply, resistor, capacitor, previous, 0.01
+            )
+            val point = result.capacitors["C1"]!!
+            assertEquals("SOLVED", point.status)
+            assertTrue(point.voltageVolts!! >= voltage - 1e-12)
+            assertTrue(point.voltageVolts <= 3.3 + 1e-12)
+            voltage = point.voltageVolts
+            previous = mapOf("C1" to voltage)
+        }
+        assertTrue(voltage > 3.29)
+    }
+
+    @Test
+    fun rcDischargeUsesStoredCapacitorVoltageAndCorrectCurrentDirection() {
+        val dischargeResistors = listOf(DcResistor("RDIS", "CAP_PLUS", "GND", 1_000.0))
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            voltageSources = listOf(DcVoltageSource("GND", 0.0, "GND")),
+            resistors = dischargeResistors,
+            capacitors = capacitor,
+            previousCapacitorVoltages = mapOf("C1" to 3.3),
+            dtSeconds = 0.1
+        )
+        val point = result.capacitors["C1"]!!
+        assertEquals("SOLVED", point.status)
+        assertEquals(1.65, point.voltageVolts!!, 1e-9)
+        assertEquals(-1.65, point.currentMilliAmps!!, 1e-9)
+    }
+
+    @Test
+    fun capacitorRetainsChargeWhenNoLeakagePathExists() {
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            voltageSources = listOf(DcVoltageSource("GND", 0.0, "GND")),
+            resistors = emptyList(),
+            capacitors = capacitor,
+            previousCapacitorVoltages = mapOf("C1" to 2.75),
+            dtSeconds = 0.01
+        )
+        assertEquals(2.75, result.capacitors["C1"]!!.voltageVolts!!, 1e-9)
+    }
+
+    @Test
+    fun twoCapacitorsShareTheSameNodalNetwork() {
+        val caps = listOf(
+            TransientCapacitor("C1", "A", "GND", 100e-6),
+            TransientCapacitor("C2", "B", "GND", 100e-6)
+        )
+        val resistors = listOf(
+            DcResistor("R1", "VCC", "A", 1_000.0),
+            DcResistor("R2", "A", "B", 1_000.0)
+        )
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            supply, resistors, caps, emptyMap(), 0.01
+        )
+        assertEquals("SOLVED", result.capacitors["C1"]!!.status)
+        assertEquals("SOLVED", result.capacitors["C2"]!!.status)
+        assertTrue(result.capacitors["C1"]!!.voltageVolts!! >
+            result.capacitors["C2"]!!.voltageVolts!!)
+    }
+
+    @Test
+    fun capacitorWithoutVoltageReferenceIsMarkedFloating() {
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            voltageSources = emptyList(),
+            resistors = listOf(DcResistor("R1", "A", "B", 1_000.0)),
+            capacitors = listOf(TransientCapacitor("C1", "A", "B", 100e-6)),
+            previousCapacitorVoltages = emptyMap(),
+            dtSeconds = 0.01
+        )
+        assertTrue(result.floatingNodes.containsAll(setOf("A", "B")))
+        assertEquals("FLOATING", result.capacitors["C1"]!!.status)
+    }
+
+    @Test
+    fun invalidCapacitanceAndInvalidPreviousStateAreRejected() {
+        val badValue = TransientCapacitor("BAD", "A", "GND", Double.NaN)
+        val badState = TransientCapacitor("OLD", "B", "GND", 100e-6)
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            voltageSources = listOf(DcVoltageSource("GND", 0.0, "GND")),
+            resistors = emptyList(),
+            capacitors = listOf(badValue, badState),
+            previousCapacitorVoltages = mapOf("OLD" to Double.NaN),
+            dtSeconds = 0.01
+        )
+        assertEquals("INVALID", result.capacitors["BAD"]!!.status)
+        assertEquals("INVALID", result.capacitors["OLD"]!!.status)
+        assertEquals(2, result.invalidCapacitors.size)
+    }
+
+    @Test
+    fun invalidOrExtremeTimeStepsAreRejected() {
+        for (dt in listOf(0.0, -0.01, Double.NaN, 2.0)) {
+            val result = NovalTransientElectricalModel.stepBackwardEuler(
+                supply, resistor, capacitor, emptyMap(), dt
+            )
+            assertTrue(result.invalidTimeStep)
+            assertEquals("INVALID_DT", result.capacitors["C1"]!!.status)
+        }
+    }
+
+    @Test
+    fun capacitorNodeShortMarksBranchAsBypassed() {
+        val cap = listOf(TransientCapacitor("C1", "VCC", "VCC", 100e-6))
+        val result = NovalTransientElectricalModel.stepBackwardEuler(
+            supply, emptyList(), cap, mapOf("C1" to 2.0), 0.01
+        )
+        assertEquals("BYPASSED", result.capacitors["C1"]!!.status)
+        assertEquals(0.0, result.capacitors["C1"]!!.voltageVolts!!, 0.0)
+    }
+}
