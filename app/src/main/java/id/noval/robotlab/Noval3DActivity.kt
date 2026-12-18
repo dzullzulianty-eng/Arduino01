@@ -429,6 +429,7 @@ private class Noval3DRenderer(
     private var transientCapacitorEnergyMilliJoules = 0.0
     private var transientCapacitorStatus = "OPEN"
     private var transientGpioOutputMaxCurrentMilliAmps = 0.0
+    private var transientGpioOutputStatus = "IDLE"
     private var transientGpioOutputFaultPin = -1
     private var buzzerActive = false
     private var ledActive = false
@@ -465,6 +466,7 @@ private class Noval3DRenderer(
         transientGpioOutputMaxCurrentMilliAmps = preferences.getFloat(
             "device_gpio_output_max_current_ma", 0f
         ).toDouble()
+        transientGpioOutputStatus = preferences.getString("device_gpio_output_status", "IDLE") ?: "IDLE"
         transientGpioOutputFaultPin = preferences.getInt("device_gpio_output_fault_pin", -1)
         loadState()
         publishElectricalModel()
@@ -704,6 +706,7 @@ private class Noval3DRenderer(
         transientCapacitorEsrPowerMilliwatts = 0.0
         transientCapacitorEnergyMilliJoules = 0.0
         transientGpioOutputMaxCurrentMilliAmps = 0.0
+        transientGpioOutputStatus = "IDLE"
         transientGpioOutputFaultPin = -1
         transientCapacitorStatus = "OPEN"
         transientCircuitRevision = -1L
@@ -1714,7 +1717,7 @@ private class Noval3DRenderer(
         transientGpioOutputMaxCurrentMilliAmps =
             gpioBranchCurrents.maxOfOrNull { abs(it.second) } ?: 0.0
         transientGpioOutputFaultPin = overCurrent?.first ?: -1
-        val gpioOutputStatus = when {
+        transientGpioOutputStatus = when {
             overCurrent != null -> "OVERCURRENT"
             gpioBranchCurrents.isNotEmpty() -> "OK"
             else -> "IDLE"
@@ -1752,11 +1755,6 @@ private class Noval3DRenderer(
             transientCapacitorEsrPowerMilliwatts = solvedEsrPower ?: 0.0
             transientCapacitorEnergyMilliJoules = solvedEnergy ?: 0.0
         }
-        preferences.edit()
-            .putFloat("device_gpio_output_max_current_ma", transientGpioOutputMaxCurrentMilliAmps.toFloat())
-            .putString("device_gpio_output_status", gpioOutputStatus)
-            .putInt("device_gpio_output_fault_pin", transientGpioOutputFaultPin)
-            .apply()
         publishTransientCapacitorTelemetry()
     }
 
@@ -1783,6 +1781,9 @@ private class Noval3DRenderer(
             .putFloat("device_transient_c1_esr_power_mw", esrPower.toFloat())
             .putFloat("device_transient_c1_energy_mj", energy.toFloat())
             .putFloat("device_transient_c1_capacitance_uf", 100f)
+            .putFloat("device_gpio_output_max_current_ma", transientGpioOutputMaxCurrentMilliAmps.toFloat())
+            .putString("device_gpio_output_status", transientGpioOutputStatus)
+            .putInt("device_gpio_output_fault_pin", transientGpioOutputFaultPin)
             .putInt("device_transient_step_us", lastTransientStepMicros.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             .apply()
     }
