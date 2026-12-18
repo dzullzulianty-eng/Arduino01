@@ -62,6 +62,12 @@ internal object NovalLiveMonitor {
         val dividerCurrent = preferences.getFloat("device_echo_divider_current_ma", 0f).toDouble()
         val r1Power = preferences.getFloat("device_echo_r1_power_mw", 0f).toDouble()
         val r2Power = preferences.getFloat("device_echo_r2_power_mw", 0f).toDouble()
+        val dcNodes = preferences.getInt("device_dc_network_node_count", 0)
+        val dcResistors = preferences.getInt("device_dc_network_resistor_count", 0)
+        val dcFloating = preferences.getInt("device_dc_network_floating_count", 0)
+        val dcBranchSummary = preferences.getString("device_dc_network_branch_summary", "") ?: ""
+        val dcFault = preferences.getString("device_dc_network_fault", "") ?: ""
+        val dividerStatus = preferences.getString("device_echo_divider_status", "OPEN") ?: "OPEN"
 
         val line1 = (if (running) "RUN" else "STOP") +
             " | GPIO25 LED ${pin(25)} | GPIO27 NPN ${pin(27)}"
@@ -77,13 +83,18 @@ internal object NovalLiveMonitor {
                 "LED " + if (preferences.getBoolean("device_led_direct_connected", false) ||
                     preferences.getBoolean("device_led_npn_connected", false)) "OK" else "OPEN"
             ).joinToString(" • ")
-        val diagnostics = when {
+        val networkLine = "DC NETWORK: $dcNodes node • $dcResistors resistor • $dcFloating floating"
+        val dividerLine = when {
             powerFault -> "POWER FAULT: " + powerFaultMessage.take(84)
-            sensorConnected -> "ECHO HIGH CALC: V34 ${"%.2f".format(Locale.US, dividerVoltage)}V • " +
+            dcFault.isNotBlank() -> "DC FAULT: " + dcFault.take(84)
+            dividerStatus == "SOLVED" -> "ECHO HIGH: V34 ${"%.2f".format(Locale.US, dividerVoltage)}V • " +
                 "I ${"%.2f".format(Locale.US, dividerCurrent)}mA • " +
-                "P1/P2 ${"%.1f".format(Locale.US, r1Power)}/${"%.1f".format(Locale.US, r2Power)}mW"
+                "P R1/R2 ${"%.1f".format(Locale.US, r1Power)}/${"%.1f".format(Locale.US, r2Power)}mW"
+            sensorConnected -> "ECHO divider: $dividerStatus"
             else -> "DIVIDER: sensor atau jaringan R1/R2 belum terhubung"
         }
-        return "$line1\n$line2\n$line3\n$diagnostics"
+        val branchLine = if (dcBranchSummary.isBlank()) "BRANCH: belum ada resistor terpasang" else
+            "BRANCH: " + dcBranchSummary.take(88)
+        return "$line1\n$line2\n$line3\n$networkLine\n$dividerLine\n$branchLine"
     }
 }
