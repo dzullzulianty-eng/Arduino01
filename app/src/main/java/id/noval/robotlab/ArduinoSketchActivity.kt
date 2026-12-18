@@ -154,7 +154,7 @@ class ArduinoSketchActivity : Activity() {
             typeface = android.graphics.Typeface.MONOSPACE
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
-        consoleScroll.addView(console, ScrollView.LayoutParams(-1, -2))
+        consoleScroll.addView(console, ViewGroup.LayoutParams(-1, -2))
         root.addView(consoleScroll, LinearLayout.LayoutParams(-1, dp(100)))
 
         status = TextView(this).apply {
