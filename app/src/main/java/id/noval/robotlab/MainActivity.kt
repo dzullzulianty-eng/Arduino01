@@ -51,6 +51,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     private var servoAngle = 0
     private var buzzerActive = false
     private var simulationRunning = false
+    private var simulationError = false
     private var oledLine1 = "NOVAL SIAP"
     private var oledLine2 = "Jarak: 45 cm"
     private var simulationLog = "Atur jarak, lalu tekan RUN DEMO."
@@ -170,12 +171,12 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         centerTxt(c, "RESET", reset, 11f, text)
 
         val status = rect(16f, 188f, w - 16f, 252f)
-        val statusFill = if (activeTab == 1 && simulationRunning) Color.rgb(15, 57, 48) else if (activeTab == 0 && checked && passed) Color.rgb(15, 57, 48) else if (activeTab == 0 && checked) Color.rgb(62, 28, 39) else panel
-        val statusBorder = if ((activeTab == 1 && simulationRunning) || (activeTab == 0 && checked && passed)) Color.rgb(35, 139, 99) else if (activeTab == 0 && checked) Color.rgb(155, 55, 75) else border
+        val statusFill = if ((activeTab == 1 && simulationRunning) || (activeTab == 0 && checked && passed)) Color.rgb(15, 57, 48) else if ((activeTab == 1 && simulationError) || (activeTab == 0 && checked)) Color.rgb(62, 28, 39) else panel
+        val statusBorder = if ((activeTab == 1 && simulationRunning) || (activeTab == 0 && checked && passed)) Color.rgb(35, 139, 99) else if ((activeTab == 1 && simulationError) || (activeTab == 0 && checked)) Color.rgb(155, 55, 75) else border
         rr(c, status, 12f, statusFill, statusBorder)
-        fill(if ((activeTab == 1 && simulationRunning) || (activeTab == 0 && checked && passed)) green else if (activeTab == 0 && checked) red else muted)
+        fill(if ((activeTab == 1 && simulationRunning) || (activeTab == 0 && checked && passed)) green else if ((activeTab == 1 && simulationError) || (activeTab == 0 && checked)) red else muted)
         c.drawCircle(33f, 211f, 5f, p)
-        txt(c, if (activeTab == 1 && simulationRunning) "SIMULASI DEMO AKTIF" else if (activeTab == 1) "MODE SIMULASI" else if (checked && passed) "RANGKAIAN BENAR" else if (checked) "PERLU DIPERBAIKI" else "BELUM DIPERIKSA", 47f, 215f, 12f, text, true)
+        txt(c, if (activeTab == 1 && simulationRunning) "SIMULASI DEMO AKTIF" else if (activeTab == 1 && simulationError) "RANGKAIAN BELUM LENGKAP" else if (activeTab == 1) "MODE SIMULASI" else if (checked && passed) "RANGKAIAN BENAR" else if (checked) "PERLU DIPERBAIKI" else "BELUM DIPERIKSA", 47f, 215f, 12f, text, true)
         txt(c, statusMessage.take(82), 47f, 235f, 10f, muted)
 
         val wiringTab = rect(16f, 264f, w / 2f - 4f, 306f)
@@ -209,7 +210,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
 
     private fun drawSimulation(c: Canvas, w: Float) {
         txt(c, "MEJA SIMULASI NOVAL", 16f, 329f, 12f, cyan, true)
-        txt(c, "Uji respons sensor dan aktuator secara virtual.", 16f, 347f, 10f, muted)
+        txt(c, "Hubungkan rangkaian dahulu, lalu uji sensor dan aktuator.", 16f, 347f, 10f, muted)
 
         rr(c, rect(16f, 362f, w - 16f, 493f), 12f, panel2, border)
         txt(c, "OLED 0.96 INCI • TAMPILAN ROBOT", 28f, 384f, 10f, muted, true)
@@ -259,6 +260,17 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
     }
 
     private fun runDemo() {
+        val missing = expected.filter { need -> wires.none { same(it, need) } }
+        val extra = wires.filter { wire -> expected.none { same(wire, it) } }
+        if (missing.isNotEmpty() || extra.isNotEmpty()) {
+            simulationRunning = false
+            simulationError = true
+            simulationLog = "Perlu 15 koneksi benar; kurang ${missing.size}, salah ${extra.size}."
+            statusMessage = simulationLog
+            invalidate()
+            return
+        }
+        simulationError = false
         simulationRunning = true
         if (distanceCm < 20) {
             servoAngle = 90
@@ -403,7 +415,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
                     if (activeTab == 0) {
                         wires.clear(); selected = null; checked = false; passed = false; statusMessage = "Semua kabel sudah dihapus."
                     } else {
-                        distanceCm = 45; servoAngle = 0; buzzerActive = false; simulationRunning = false
+                        distanceCm = 45; servoAngle = 0; buzzerActive = false; simulationRunning = false; simulationError = false
                         oledLine1 = "NOVAL SIAP"; oledLine2 = "Jarak: 45 cm"
                         simulationLog = "Simulasi direset."
                     }
@@ -422,8 +434,8 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         if (activeTab == 1) {
             val action = simButtonRects.entries.firstOrNull { hit(it.value, x, contentY) }?.key
             when (action) {
-                "distance-minus" -> { distanceCm = (distanceCm - 5).coerceAtLeast(5); simulationRunning = false; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; invalidate(); return }
-                "distance-plus" -> { distanceCm = (distanceCm + 5).coerceAtMost(200); simulationRunning = false; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; invalidate(); return }
+                "distance-minus" -> { distanceCm = (distanceCm - 5).coerceAtLeast(5); simulationRunning = false; simulationError = false; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; invalidate(); return }
+                "distance-plus" -> { distanceCm = (distanceCm + 5).coerceAtMost(200); simulationRunning = false; simulationError = false; oledLine2 = "Jarak: $distanceCm cm"; simulationLog = "Jarak sensor diubah."; invalidate(); return }
                 "servo-toggle" -> { servoAngle = if (servoAngle == 0) 90 else 0; simulationLog = "Uji manual servo: $servoAngle derajat."; invalidate(); return }
                 "buzzer-toggle" -> { buzzerActive = !buzzerActive; simulationLog = if (buzzerActive) "Buzzer virtual diaktifkan." else "Buzzer virtual dimatikan."; invalidate(); return }
             }
