@@ -173,6 +173,7 @@ def audit_firmware() -> None:
 
 def audit_android_and_docs() -> None:
     app = read("app/src/main/java/id/noval/robotlab/MainActivity.kt")
+    scene3d = read("app/src/main/java/id/noval/robotlab/Noval3DActivity.kt")
     gradle = read("app/build.gradle.kts")
     manifest = read("app/src/main/AndroidManifest.xml")
     readme = read("README.md")
@@ -180,8 +181,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 8' in gradle and 'versionName = "0.7.0"' in gradle,
-            "Android project version should be 0.7.0")
+    require('versionCode = 9' in gradle and 'versionName = "0.8.0"' in gradle,
+            "Android project version should be 0.8.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -210,8 +211,20 @@ def audit_android_and_docs() -> None:
             "NPN custom chip switch code missing")
     require('android:label="NOVAL Robot Lab"' in manifest,
             "Android app label mismatch")
-    require("Current development stage: 0.7.0" in readme,
+    require('.Noval3DActivity' in manifest and 'android:glEsVersion="0x00020000"' in manifest,
+            "Native OpenGL ES 2.0 3D activity must be declared in the manifest")
+    require("class Noval3DRenderer" in scene3d and "GLSurfaceView" in scene3d,
+            "Native OpenGL ES 3D renderer is missing")
+    require("Matrix.perspectiveM" in scene3d and "GLES20.GL_TRIANGLES" in scene3d,
+            "3D perspective camera or triangle rendering is missing")
+    require("placeAtScreen" in scene3d and "holeStartX" in scene3d and "val overlaps = parts.any" in scene3d,
+            "3D component placement, breadboard snapping, or collision check is missing")
+    for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki", "OLED SSD1306"):
+        require(label in scene3d, f"3D component model missing: {label}")
+    require("Current development stage: 0.8.0" in readme,
             "README version mismatch")
+    require("Meja kerja 3D" in readme and "collision" in readme.lower(),
+            "README must document 3D placement and collision behavior")
     for name, content in (("README.md", readme), ("wokwi/README.md", wokwi_readme)):
         require("GPIO26" in content, f"{name}: GPIO26 trigger mapping missing")
         require("1.5 kΩ" in content or "1.5k" in content,

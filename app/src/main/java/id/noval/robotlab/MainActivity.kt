@@ -1,6 +1,7 @@
 package id.noval.robotlab
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.graphics.Canvas
 import android.graphics.Color
@@ -190,7 +191,7 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         rr(c, rect(14f, 11f, 54f, 51f), 12f, cyan)
         centerTxt(c, "N", rect(14f, 11f, 54f, 51f), 22f, Color.rgb(5, 25, 35))
         txt(c, "NOVAL ROBOT LAB", 64f, 29f, 16f, text, true)
-        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.7.0", 64f, 45f, 9f, muted)
+        txt(c, "ANDROID ROBOT SIMULATOR  •  v0.8.0", 64f, 45f, 9f, muted)
         txt(c, "BETA", screenW - 49f, 34f, 10f, cyan, true)
     }
 
@@ -218,12 +219,15 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
         txt(c, if (activeTab == 1 && simulationRunning) "SIMULASI DEMO AKTIF" else if (activeTab == 1 && simulationError) "RANGKAIAN BELUM LENGKAP" else if (activeTab == 1) "MODE SIMULASI" else if (checked && passed) "RANGKAIAN BENAR" else if (checked) "PERLU DIPERBAIKI" else "BELUM DIPERIKSA", 47f, 215f, 12f, text, true)
         txt(c, statusMessage.take(82), 47f, 235f, 10f, muted)
 
-        val wiringTab = rect(16f, 264f, w / 2f - 4f, 306f)
-        val simTab = rect(w / 2f + 4f, 264f, w - 16f, 306f)
+        val wiringTab = rect(16f, 264f, w / 3f - 6f, 306f)
+        val simTab = rect(w / 3f + 3f, 264f, w * 2f / 3f - 3f, 306f)
+        val threeDTab = rect(w * 2f / 3f + 6f, 264f, w - 16f, 306f)
         rr(c, wiringTab, 9f, if (activeTab == 0) Color.rgb(31, 109, 137) else panel, border)
         rr(c, simTab, 9f, if (activeTab == 1) Color.rgb(31, 109, 137) else panel, border)
-        centerTxt(c, "RANGKAIAN", wiringTab, 11f, text)
-        centerTxt(c, "SIMULASI", simTab, 11f, text)
+        rr(c, threeDTab, 9f, Color.rgb(28, 85, 105), Color.rgb(53, 133, 157))
+        centerTxt(c, "RANGKAIAN", wiringTab, 9f, text)
+        centerTxt(c, "SIMULASI", simTab, 9f, text)
+        centerTxt(c, "MEJA 3D", threeDTab, 9f, Color.WHITE)
 
         if (activeTab == 0) {
             txt(c, "MEJA PERAKITAN", 16f, 329f, 11f, cyan, true)
@@ -1137,7 +1141,14 @@ private class NovalSimulatorView(context: android.content.Context) : View(contex
             return
         }
         if (contentY in 264f..306f) {
-            activeTab = if (x < w / 2f) 0 else 1
+            when {
+                x < w / 3f -> activeTab = 0
+                x < w * 2f / 3f -> activeTab = 1
+                else -> {
+                    context.startActivity(Intent(context, Noval3DActivity::class.java))
+                    return
+                }
+            }
             selected = null
             scrollY = 0f
             invalidate()

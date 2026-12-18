@@ -2,10 +2,11 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 0.7.0
+## Current development stage: 0.8.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
+- Native OpenGL ES 2.0 3D workbench with orbit/zoom camera, component models, breadboard-hole snapping, rotation, and footprint collision rejection.
 - 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, and four-pin tactile pushbutton.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
@@ -15,6 +16,19 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## Meja kerja 3D native
+
+Mode **MEJA 3D** memakai OpenGL ES 2.0 langsung di aplikasi Android, bukan halaman web atau gambar statis. Adegan menampilkan papan kerja, ESP32 DevKit 30-pin, breadboard dengan lubang A–E/F–J dan rel daya, serta model 3D OLED, HC-SR04, servo SG90, buzzer, modul suplai, LED, transistor 2N2222, tombol, dan resistor R1–R4.
+
+Cara mencoba:
+1. Buka tab **MEJA 3D** dari layar utama.
+2. Geser satu jari pada papan untuk memutar sudut pandang; cubit dua jari untuk zoom.
+3. Pilih komponen dari baki di bagian bawah, lalu ketuk lokasi kosong pada breadboard untuk memasangnya.
+4. Komponen through-hole akan disnap ke kisi lubang. Lokasi yang keluar dari batas papan, melewati celah tengah, atau bertabrakan dengan komponen yang sudah dipasang akan ditolak.
+5. **PUTAR 90°** mengubah orientasi komponen terpilih; **RESET POSISI** mengembalikan semua komponen ke baki.
+
+Ukuran dan bentuk model 3D adalah model visual pendekatan untuk latihan tata letak, bukan model CAD dari setiap produsen. Penempatan 3D dan pemeriksaan kabel pada tab **RANGKAIAN** saat ini masih merupakan dua mode terpisah; susunan 3D belum otomatis membuat sambungan listrik pada checker 2D. Pastikan pinout, pitch, dan dimensi komponen fisik sesuai datasheet atau barang yang benar-benar digunakan.
 
 ## Breadboard electrical model
 
