@@ -1004,17 +1004,21 @@ object SketchRuntimeSession {
             vm = SketchVirtualMachine(program, createIo())
             preferences?.edit()
                 ?.putString("sketch_compiled_source", source)
-                ?.putBoolean("sketch_running", true)
+                ?.putBoolean("sketch_running", false)
                 ?.apply()
-            running = true
+            running = false
             try {
                 val setupDelay = vm?.setup() ?: 0L
                 if (generation != requestedGeneration) {
                     running = false
                     return@post
                 }
-                appendLog("BUILD VIRTUAL OK • setup() dijalankan pada worker simulasi.")
-                preferences?.edit()?.putString("sketch_runtime_status", "RUNNING • setup()/loop() aktif")?.apply()
+                running = true
+                appendLog("BUILD VIRTUAL OK • setup() selesai pada worker simulasi.")
+                preferences?.edit()
+                    ?.putString("sketch_runtime_status", "RUNNING • setup()/loop() aktif")
+                    ?.putBoolean("sketch_running", true)
+                    ?.apply()
                 publishState()
                 handler.postDelayed(loopTask, setupDelay.coerceIn(1L, 5_000L))
             } catch (e: Exception) {
