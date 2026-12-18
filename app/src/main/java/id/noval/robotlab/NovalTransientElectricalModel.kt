@@ -462,3 +462,42 @@ internal object NovalTransientElectricalModel {
         return rhs.takeIf { values -> values.all { it.isFinite() } }
     }
 }
+
+
+/**
+ * Educational Thevenin model for an ESP32 digital output pad.
+ *
+ * The 40-ohm series resistance and 20 mA warning threshold are representative
+ * teaching parameters, not guaranteed ESP32 datasheet limits. The warning
+ * detects an out-of-range modelled branch current; it does not clamp it.
+ */
+internal object NovalGpioElectricalModel {
+    const val DEFAULT_OUTPUT_RESISTANCE_OHMS = 40.0
+    const val WARNING_CURRENT_MILLIAMPS = 20.0
+
+    fun source(pin: Int, voltageVolts: Double): DcVoltageSource? {
+        if (pin !in 0..39 || !voltageVolts.isFinite() || voltageVolts !in 0.0..3.3) {
+            return null
+        }
+        return DcVoltageSource(
+            node = "__noval_gpio_drive_$pin",
+            voltage = voltageVolts,
+            label = "ESP32 GPIO$pin output driver"
+        )
+    }
+
+    fun seriesResistor(pin: Int, outputNode: String): DcResistor? {
+        if (pin !in 0..39 || outputNode.isBlank()) return null
+        return DcResistor(
+            id = "GPIO${pin}_ROUT",
+            nodeA = "__noval_gpio_drive_$pin",
+            nodeB = outputNode,
+            resistanceOhms = DEFAULT_OUTPUT_RESISTANCE_OHMS
+        )
+    }
+
+    fun exceedsWarningCurrent(currentMilliAmps: Double?): Boolean =
+        currentMilliAmps?.let {
+            it.isFinite() && kotlin.math.abs(it) > WARNING_CURRENT_MILLIAMPS
+        } ?: false
+}
