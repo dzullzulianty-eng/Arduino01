@@ -28,5 +28,22 @@ dependencies {
     implementation("com.github.mik3y:usb-serial-for-android:3.12.0") {
         exclude(group = "androidx.annotation", module = "annotation")
     }
-    implementation("androidx.annotation:annotation:1.9.1")
+    implementation("androidx.annotation:annotation:1.8.2")
+}
+
+
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" &&
+            requested.name in setOf(
+                "kotlin-stdlib",
+                "kotlin-stdlib-common",
+                "kotlin-stdlib-jdk7",
+                "kotlin-stdlib-jdk8"
+            )
+        ) {
+            useVersion("2.0.21")
+            because("Keep stdlib metadata aligned with the Kotlin Gradle plugin 2.0.21")
+        }
+    }
 }
