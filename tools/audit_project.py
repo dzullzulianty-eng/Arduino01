@@ -185,9 +185,16 @@ def audit_android_and_docs() -> None:
     wokwi_readme = read("wokwi/README.md")
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
+    sketch_ui = read("app/src/main/java/id/noval/robotlab/ArduinoSketchActivity.kt")
+    exporter = read("app/src/main/java/id/noval/robotlab/WokwiProjectExporter.kt")
+    wokwi_sketch = read("wokwi/sketch.ino")
+    android_wokwi_assets = {
+        name: read("app/src/main/assets/wokwi/" + name)
+        for name in ("diagram.json", "libraries.txt", "noval-npn.chip.json", "noval-npn.chip.c")
+    }
 
-    require('versionCode = 33' in gradle and 'versionName = "2.7.0"' in gradle,
-            "Android project version should be 2.7.0")
+    require('versionCode = 34' in gradle and 'versionName = "2.8.0"' in gradle,
+            "Android project version should be 2.8.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -425,11 +432,28 @@ def audit_android_and_docs() -> None:
     for marker in ("pin(25)", "pin(26)", "pin(27)", "buttonState", "echoState",
                    'optInt("18"', 'optInt("23"', "analog_input_32", "device_echo_divider_voltage_v", "DC NETWORK:", "BRANCH:", "ECHO INPUT OVER 3.3V"):
         require(marker in live_monitor, f"Live monitor is missing GPIO channel: {marker}")
-    require("API / PETUNJUK" in sketch_ui and "Virtual GPIO engine" in sketch_ui,
-            "Sketch IDE must expose its supported coding API and running state")
-    require("WOKWI MCU" in sketch_ui and "ClipboardManager" in sketch_ui
+    require("API / PETUNJUK" in sketch_ui and "Kotlin GPIO preview (subset)" in sketch_ui,
+            "Sketch IDE must clearly label its limited native preview engine")
+    require("FULL C++ MCU" in sketch_ui and "ClipboardManager" in sketch_ui
             and "wokwi.com/projects/new/esp32" in sketch_ui,
             "Sketch IDE must provide a copy-and-open path to the full ESP32 MCU simulator")
+    require("EKSPOR PROYEK ZIP" in sketch_ui and "REQUEST_EXPORT_WOKWI_PROJECT" in sketch_ui
+            and "WokwiProjectExporter.writeZip" in sketch_ui,
+            "Sketch IDE must export a complete Wokwi project from Android")
+    require("assetFiles" in exporter and "context.assets.open(path)" in exporter,
+            "Wokwi exporter must package Android-bundled project assets")
+    for name, asset in android_wokwi_assets.items():
+        require(asset == read("wokwi/" + name),
+                f"Android Wokwi asset is out of sync: {name}")
+    require("#include <ESP32Servo.h>" in wokwi_sketch
+            and "#include <Adafruit_SSD1306.h>" in wokwi_sketch
+            and "Servo gateServo" in wokwi_sketch
+            and "gateServo.attach" in wokwi_sketch,
+            "Wokwi tutorial must use real Arduino C++ objects and third-party libraries")
+    require("Compile full Wokwi Arduino C++ source with the real ESP32 toolchain" in firmware_workflow
+            and "arduino-cli compile" in firmware_workflow
+            and "build/NovalWokwi/NovalWokwi.ino" in firmware_workflow,
+            "CI must compile the full Wokwi sketch with Arduino CLI")
     require("extractBitmaps" in sketch_engine and '"drawBitmap", "drawXBitmap" ->' in sketch_engine
             and "lcdDrawBitmap" in sketch_engine and "lcdDrawXBitmap" in sketch_engine,
             "Native OLED bitmap extraction/drawing is missing")
@@ -619,7 +643,7 @@ def audit_android_and_docs() -> None:
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki",
                   "OLED SSD1306", "Kapasitor C1"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.7.0" in readme
+    require("Current development stage: 2.8.0" in readme
             and "Silkscreen PCB dan detail komponen 3D" in readme
             and "glyph vektor 3×5" in readme
             and "Interaksi sentuh dan visualisasi meja kerja 3D" in readme
@@ -637,8 +661,10 @@ def audit_android_and_docs() -> None:
             and "Model semikonduktor LED dan transistor NPN" in readme
             and "Batas model semikonduktor v2.0.0" in readme,
             "README v2.1.0 actuator / v2.0.0 electrical-model documentation mismatch")
-    require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme,
-            "README must document sketch editor/runtime workflow")
+    require("NOVAL SKETCH IDE" in readme and "setup()" in readme and "EKSPOR .INO" in readme
+            and "FULL C++ MCU" in readme and "EKSPOR PROYEK ZIP" in readme
+            and "BUILD PREVIEW / RUN PREVIEW" in readme,
+            "README must document full Arduino C++, Wokwi export, and preview limitations")
     require("FLASH ESP32" in readme and "USB OTG" in readme and "Build ESP32 firmware" in readme,
             "README must document ESP32 physical firmware build and flash workflow")
     require("Kabel jumper 3D" in readme and "Pemeriksaan 3D menguji" in readme,
