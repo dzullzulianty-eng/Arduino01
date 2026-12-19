@@ -34,6 +34,7 @@ jobs:
     env:
       SKETCH_DIRECTORY: ${{ github.event.inputs.sketch_directory || 'examples/ESP32_NOVAL_ObstacleDemo' }}
       ESP32_CORE_VERSION: "3.3.12"
+      ESP32_FQBN: "esp32:esp32:esp32:FlashSize=8M,PartitionScheme=default_8MB"
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -71,20 +72,26 @@ jobs:
         run: |
           mkdir -p build/NovalWokwi build/wokwi-output
           cp wokwi/sketch.ino build/NovalWokwi/NovalWokwi.ino
-          arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir build/wokwi-output build/NovalWokwi
+          arduino-cli compile --fqbn "$ESP32_FQBN" --output-dir build/wokwi-output build/NovalWokwi
 
       - name: Compile selected physical ESP32 firmware
         shell: bash
         run: |
           mkdir -p build/esp32
-          arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir build/esp32 "$SKETCH_DIRECTORY"
+          arduino-cli compile --fqbn "$ESP32_FQBN" --output-dir build/esp32 "$SKETCH_DIRECTORY"
 
       - name: Package bootloader, partitions and application
         shell: bash
         run: |
           BOOT_APP0="$(find "$HOME/.arduino15/packages/esp32/hardware/esp32" -path '*/tools/partitions/boot_app0.bin' | sort -V | tail -n 1)"
           test -n "$BOOT_APP0"
-          python tools/package_esp32_firmware.py             --output-dir build/esp32             --boot-app0 "$BOOT_APP0"             --fqbn esp32:esp32:esp32             --output build/NOVAL-ESP32-Firmware.zip
+          python tools/package_esp32_firmware.py \
+            --output-dir build/esp32 \
+            --boot-app0 "$BOOT_APP0" \
+            --fqbn "$ESP32_FQBN" \
+            --flash-size-mb 8 \
+            --partition-scheme default_8MB \
+            --output build/NOVAL-ESP32-Firmware.zip
           sha256sum build/NOVAL-ESP32-Firmware.zip > build/NOVAL-ESP32-Firmware.zip.sha256
 
       - name: Upload firmware bundle
