@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.8.0
+## Current development stage: 2.9.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -177,13 +177,13 @@ Model HC-SR04 memerlukan pulsa TRIG GPIO26 sekurangnya 10 µs sebelum pulseIn(GP
 
 Subset yang didukung: deklarasi variabel dasar, konstanta dan #define sederhana; fungsi setup/loop dan fungsi pengguna sederhana; if/else, while, for dasar, return, break; operator aritmetika/logika/perbandingan, ternary, ++/--; pinMode, digitalWrite/Read, analogWrite/Read, delay, delayMicroseconds, millis/micros, pulseIn, map, constrain, min/max/abs/sqrt; Serial.begin/print/println; dukungan terbatas untuk objek ESP32Servo melalui attach(pin) dan write(angle). API khusus NOVAL: servoWrite, tone, oledPrint.
 
-Tombol **EKSPOR .INO** menyimpan sumber Arduino standar. Untuk firmware fisik, masukkan sketch ke folder proyek pada repo GitHub lalu jalankan Actions **Build ESP32 firmware**. Workflow memakai Arduino CLI + Arduino-ESP32 core 3.3.12 dan library ESP32Servo, Adafruit GFX, serta Adafruit SSD1306; hasilnya adalah ZIP berisi bootloader, tabel partisi, boot_app0, aplikasi, manifest offset, dan SHA-256. Di aplikasi, buka **FLASH ESP32**, pilih ZIP tersebut, hubungkan ESP32 klasik melalui USB OTG + adapter USB-UART, lalu tekan FLASH. Compiler Arduino yang sebenarnya memeriksa seluruh kode C++ dan library saat build; hasil virtual interpreter bukan pengganti compile fisik.
+Tombol **EKSPOR .INO** menyimpan sumber Arduino standar. Untuk firmware fisik, masukkan sketch ke folder proyek pada repo GitHub lalu jalankan Actions **Build ESP32 firmware**. Workflow memakai Arduino CLI + Arduino-ESP32 core 3.3.12, konfigurasi **FlashSize=8M** dan **PartitionScheme=default_8MB**, serta library ESP32Servo, Adafruit GFX, dan Adafruit SSD1306. ZIP hasil build berisi bootloader 8 MB, tabel partisi 8 MB, boot_app0, aplikasi, manifest offset/kapasitas, dan SHA-256. Di aplikasi, buka **FLASH ESP32**, pilih ZIP tersebut, hubungkan ESP32 klasik/WROOM-32 yang benar-benar memiliki SPI flash 8 MB melalui USB OTG + adapter USB-UART 3.3 V, lalu tekan FLASH. Kapasitas PSRAM 8 MB tidak berarti flash-nya 8 MB. Compiler Arduino yang sebenarnya memeriksa kode C++ dan library saat build.
 
 ### Mode virtual dan perangkat fisik berbeda
 
 BUILD/RUN dalam aplikasi menggunakan interpreter subset yang berjalan di Android. Interpreter menjalankan fungsi sketch yang didukung serta memodelkan GPIO, input sensor, timer virtual, PWM, dan beberapa aktuator. Model rangkaian 3D menghubungkan sinyal keluaran ke komponen hanya jika koneksi kabel/terminal sesuai. Ini membuat latihan kode dan wiring saling terkait, tetapi tetap **bukan** emulasi listrik/CPU penuh. Pointer, template, array, struct/class kompleks, interrupt, task FreeRTOS, dan sebagian besar library pihak ketiga belum didukung.
 
-Untuk menjalankan firmware sungguhan, gunakan workflow **Build ESP32 firmware** untuk compile Arduino C++ dengan toolchain ESP32 yang nyata. Setelah ZIP build diunduh, fitur **FLASH ESP32** memakai USB OTG, driver USB serial, protokol SLIP ROM-loader, penulisan beberapa region flash, dan verifikasi MD5 setiap bagian. Implementasi flasher saat ini ditujukan hanya untuk ESP32 klasik / ESP32-WROOM-32 dan board USB-UART yang didukung library; ESP32-C3/S2/S3/C6 belum didukung. Kode dari editor belum otomatis dikirim ke workflow: sketch harus lebih dahulu disimpan ke folder proyek GitHub. Keberhasilan RUN virtual tidak berarti firmware sudah terpasang di board fisik.
+Untuk menjalankan firmware sungguhan, workflow **Build ESP32 firmware** sekarang mengompilasi target **ESP32 klasik dengan SPI flash 8 MB** dan skema partisi **default_8MB**. Fitur **FLASH ESP32** mengirim konfigurasi ukuran 8 MB ke ROM-loader, menulis image pada offset yang tervalidasi, dan memverifikasi MD5 setiap bagian. Gunakan hanya ESP32 klasik / ESP32-WROOM-32 dengan chip SPI flash fisik 8 MB; paket 8 MB akan ditolak bila header bootloader, manifest, atau tabel partisi tidak cocok. Flasher belum mendeteksi kapasitas fisik melalui JEDEC ID, jadi cocokkan spesifikasi flash pada modul sebelum mengunggah. ESP32-C3/S2/S3/C6 belum didukung. Kode dari editor belum otomatis dikirim ke workflow: sketch harus lebih dahulu disimpan ke folder proyek GitHub.
 
 ## Kabel jumper 3D dan pemeriksaan rangkaian
 
@@ -282,10 +282,10 @@ The physical sample sketch is in [examples/ESP32_NOVAL_ObstacleDemo/ESP32_NOVAL_
 1. Put the Arduino sketch in a repository folder. The default physical example is `examples/ESP32_NOVAL_ObstacleDemo`.
 2. Push the source to GitHub, then open **Actions → Build ESP32 firmware**. For another folder, use **Run workflow** and enter its sketch directory.
 3. Download the `NOVAL-ESP32-Firmware` artifact ZIP from GitHub Actions. Its root contains `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `application.bin`, `flash_manifest.json`, and `README.txt`; there is no nested ZIP.
-4. In NOVAL, open **FLASH ESP32 → PILIH BUILD ZIP**, choose that ZIP, connect an original ESP32 / ESP32-WROOM-32 board through USB-OTG and a supported 3.3 V USB-UART adapter, grant USB access, then use **FLASH ESP32**.
-5. The app validates the four expected image names, their fixed offsets, declared sizes, and SHA-256 hashes before it starts writing. During flashing it checks the ESP32 ROM two-byte status field, verifies each image using the ROM's 32-character MD5 response, retries failed data blocks up to three times, and erases exactly each image's declared size to avoid overlapping the next flash image. A successful USB handshake is not a substitute for testing the actual board after flashing.
+4. In NOVAL, open **FLASH ESP32 → PILIH BUILD ZIP**, choose that ZIP, connect an original ESP32 / ESP32-WROOM-32 board with an actual 8 MB SPI flash chip through USB-OTG and a supported 3.3 V USB-UART adapter, grant USB access, then use **FLASH ESP32**.
+5. The app validates the 8 MB target manifest, bootloader flash-size header, 8 MB partition table, four expected image names, fixed offsets, declared sizes, and SHA-256 hashes before it starts writing. During flashing it checks the ESP32 ROM two-byte status field, verifies each image using the ROM's 32-character MD5 response, retries failed data blocks up to three times, and erases exactly each image's declared size to avoid overlapping the next flash image. A successful USB handshake is not a substitute for testing the actual board after flashing.
 
-Do not use this bundle for ESP32-C3/S2/S3/C6, another flash layout, or a board whose target is not `esp32:esp32:esp32`. Use a proper 3.3 V UART adapter. Some boards require manual BOOT/EN button handling. Never disconnect power or USB during a flash.
+Do not use this bundle for a 4 MB flash board, ESP32-C3/S2/S3/C6, another partition layout, or a board whose target is not `esp32:esp32:esp32:FlashSize=8M,PartitionScheme=default_8MB`. An 8 MB PSRAM specification is not sufficient; the SPI flash itself must be 8 MB. Use a proper 3.3 V UART adapter. Some boards require manual BOOT/EN button handling. Never disconnect power or USB during a flash.
 
 ### Run compiled ESP32 firmware in a real MCU simulator
 
@@ -323,6 +323,14 @@ Di **MEJA 3D**, tekan **PAPAN TUTORIAL** lalu pilih **PASANG PAPAN** untuk memua
 **Catatan:** sketch tutorial sekarang memakai Arduino C++ normal dan library ESP32Servo serta Adafruit SSD1306. FULL C++ MCU menjalankannya pada MCU virtual Wokwi. BUILD/RUN PREVIEW di APK tetap memakai interpreter Kotlin terbatas. Untuk perangkat fisik, pilih sumber firmware yang cocok dengan komponen nyata, build melalui GitHub Actions, lalu flash melalui USB OTG. Jangan menganggap simulasi sebagai verifikasi keselamatan rangkaian fisik.
 
 
+## v2.9.0 — Flash ESP32 Arduino 8 MB
+
+- Workflow firmware mengompilasi ESP32 klasik dengan opsi `FlashSize=8M` dan `PartitionScheme=default_8MB`.
+- Pembuat ZIP memeriksa header bootloader 8 MB, entri partisi sampai batas 8 MB, dan ukuran aplikasi terhadap partisi app0.
+- Android memvalidasi manifest, bootloader, tabel partisi, offset, ukuran, dan SHA-256 sebelum mengizinkan flash.
+- ROM flasher mengatur parameter SPI flash 8 MB sebelum menulis image, lalu tetap memverifikasi MD5 setiap bagian.
+- Paket ini hanya untuk ESP32 klasik dengan chip SPI flash fisik 8 MB. Kapasitas PSRAM tidak dihitung sebagai kapasitas flash. Deteksi JEDEC fisik otomatis belum tersedia.
+
 ## v2.8.0 — Arduino C++ penuh dan proyek Wokwi portabel
 
 NOVAL memisahkan dua cara menjalankan kode:
@@ -331,7 +339,7 @@ NOVAL memisahkan dua cara menjalankan kode:
 - **EKSPOR PROYEK ZIP** membuat paket Wokwi berisi sketch.ino, diagram.json, libraries.txt, noval-npn.chip.json, noval-npn.chip.c, dan petunjuk. Ekstrak semua file ke satu proyek ESP32 Wokwi.
 - **BUILD PREVIEW / RUN PREVIEW** tersedia untuk pemeriksaan cepat GPIO dan komponen NOVAL. Mode ini hanya mendukung subset bahasa/API dan tidak dapat menggantikan compiler C++.
 - GitHub Actions **Build ESP32 firmware** juga mengompilasi sketch Wokwi menggunakan Arduino CLI dan Arduino-ESP32 Core sebelum mengompilasi contoh firmware fisik. Source tutorial diperiksa oleh compiler ESP32 yang sebenarnya di CI.
-- Untuk firmware fisik, unggah source ke folder proyek di repositori, jalankan workflow **Build ESP32 firmware**, lalu gunakan artifact firmware pada menu **FLASH ESP32**. Flasher bawaan tetap ditargetkan pada ESP32 klasik/WROOM-32.
+- Untuk firmware fisik, unggah source ke folder proyek di repositori, jalankan workflow **Build ESP32 firmware**, lalu gunakan artifact firmware pada menu **FLASH ESP32**. Dukungan 8 MB memakai konfigurasi FlashSize=8M + tabel partisi default_8MB untuk ESP32 klasik/WROOM-32.
 
 ### Batas dukungan
 
