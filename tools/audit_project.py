@@ -269,7 +269,7 @@ def audit_android_and_docs() -> None:
             "Android compile checks must run for pull requests too")
     require("bootloader.bin" in firmware_packager and "partitions.bin" in firmware_packager,
             "Multi-image ESP32 firmware bundler is missing")
-    require("FLASH_SIZE_BYTES = 8 * 1024 * 1024" in firmware_packager
+    require("FLASH_SIZE_MB = 8" in firmware_packager and "FLASH_SIZE_MB * 1024 * 1024" in firmware_packager
             and "validate_bootloader_flash_header" in firmware_packager
             and "validate_partition_table" in firmware_packager
             and '"flash_size_mb": args.flash_size_mb' in firmware_packager
