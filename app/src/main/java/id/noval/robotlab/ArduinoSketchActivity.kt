@@ -195,6 +195,7 @@ class ArduinoSketchActivity : Activity() {
                     "Perangkat fisik: gunakan Build ESP32 firmware pada GitHub Actions untuk mengompilasi dengan Arduino CLI dan Arduino-ESP32 Core. Setelah firmware dibuat, gunakan FLASH ESP32 melalui USB OTG. Flasher bawaan ditargetkan pada ESP32 klasik/WROOM-32.\n\n" +
                     "Batas dukungan: tidak ada simulator yang menjalankan semua library dan peripheral tanpa batas. Wokwi hanya dapat mensimulasikan komponen/peripheral yang modelnya tersedia. Uji akhir tetap harus dilakukan pada board fisik."
                 )
+                .setPositiveButton("MENGERTI", null)
                 .show()
         }, lp())
         actionRow.addView(makeButton("EKSPOR .INO") {
