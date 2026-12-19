@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 31' in gradle and 'versionName = "2.5.0"' in gradle,
-            "Android project version should be 2.5.0")
+    require('versionCode = 32' in gradle and 'versionName = "2.6.0"' in gradle,
+            "Android project version should be 2.6.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -270,6 +270,19 @@ def audit_android_and_docs() -> None:
             "3D camera-relative specular lighting is missing")
     require("resetCamera()" in scene3d and "setTopView()" in scene3d,
             "3D camera presets are missing")
+    require("private val glyphRows" in scene3d and "fun text(" in scene3d
+            and "glyphHeight" in scene3d,
+            "3D procedural silkscreen mesh font is missing")
+    require("leftSilkscreenPins" in scene3d and "rightSilkscreenPins" in scene3d
+            and "ESP-WROOM-32" in scene3d and "USB UART" in scene3d
+            and "3V3 REG" in scene3d and "DEVKIT V1" in scene3d,
+            "ESP32 header silkscreen or PCB component details are missing")
+    require("m.text((col + 1).toString()" in scene3d and "rowIndex" in scene3d
+            and 'if (positive) "+" else "-"' in scene3d,
+            "Breadboard row, column, or rail-polarity silkscreen is missing")
+    for marker in ('m.text("SSD1306"', 'm.text("HC-SR04"', 'm.text("ACTIVE"',
+                   'm.text("5V REG"', 'm.text("SG90"', '0.105f, 0.018f, 16'):
+        require(marker in scene3d, f"3D module silkscreen/detail missing: {marker}")
     require("toggleWireMode" in scene3d and "addCableMesh" in scene3d and "pickEndpoint" in scene3d,
             "3D jumper wiring tool or visible cable rendering is missing")
     require("checkCircuitInternal" in scene3d and "CircuitUnionFind" in scene3d,
@@ -606,7 +619,9 @@ def audit_android_and_docs() -> None:
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki",
                   "OLED SSD1306", "Kapasitor C1"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.5.0" in readme
+    require("Current development stage: 2.6.0" in readme
+            and "Silkscreen PCB dan detail komponen 3D" in readme
+            and "glyph vektor 3×5" in readme
             and "Interaksi sentuh dan visualisasi meja kerja 3D" in readme
             and "ray casting layar-ke-bidang meja" in readme
             and "ESR kapasitor dan resistansi keluaran GPIO" in readme
