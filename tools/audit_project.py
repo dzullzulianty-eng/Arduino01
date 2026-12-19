@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 30' in gradle and 'versionName = "2.4.0"' in gradle,
-            "Android project version should be 2.4.0")
+    require('versionCode = 31' in gradle and 'versionName = "2.5.0"' in gradle,
+            "Android project version should be 2.5.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -262,6 +262,14 @@ def audit_android_and_docs() -> None:
             "3D perspective camera or triangle rendering is missing")
     require("placeAtScreen" in scene3d and "holeStartX" in scene3d and "val overlap = parts.any" in scene3d,
             "3D component placement, breadboard snapping, or collision check is missing")
+    require("beginPartDrag" in scene3d and "dragPartToScreen" in scene3d
+            and "finishPartGesture" in scene3d and "boardPointAtScreen" in scene3d,
+            "3D touch drag, screen-to-board ray mapping, or drag commit is missing")
+    require("uCameraPosition" in scene3d and "uLightDirection" in scene3d
+            and "specular" in scene3d and "vLitColor" in scene3d,
+            "3D camera-relative specular lighting is missing")
+    require("resetCamera()" in scene3d and "setTopView()" in scene3d,
+            "3D camera presets are missing")
     require("toggleWireMode" in scene3d and "addCableMesh" in scene3d and "pickEndpoint" in scene3d,
             "3D jumper wiring tool or visible cable rendering is missing")
     require("checkCircuitInternal" in scene3d and "CircuitUnionFind" in scene3d,
@@ -598,7 +606,9 @@ def audit_android_and_docs() -> None:
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki",
                   "OLED SSD1306", "Kapasitor C1"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.4.0" in readme
+    require("Current development stage: 2.5.0" in readme
+            and "Interaksi sentuh dan visualisasi meja kerja 3D" in readme
+            and "ray casting layar-ke-bidang meja" in readme
             and "ESR kapasitor dan resistansi keluaran GPIO" in readme
             and "resistansi keluaran nominal ilustratif 40 Ω" in readme
             and "GPIO34–39 pada ESP32 klasik ditolak sebagai keluaran" in readme

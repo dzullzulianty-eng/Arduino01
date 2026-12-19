@@ -2,11 +2,12 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.4.0
+## Current development stage: 2.5.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
-- Native OpenGL ES 2.0 3D workbench with orbit/zoom camera, component models, breadboard-hole snapping, rotation, and footprint collision rejection.
+- Native OpenGL ES 2.0 3D workbench with one-finger camera orbit, pinch zoom, draggable tray components, direct repositioning of installed components, camera presets, breadboard-hole snapping, rotation, and footprint collision rejection.
+- Camera-relative diffuse/specular lighting, subtle rim highlights, and added workbench trim/fastener geometry improve depth cues while keeping the renderer compatible with OpenGL ES 2.0 devices.
 - Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
 - Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime on a dedicated worker thread, monotonic `millis()`/`micros()` clock, Serial Monitor, GPIO/PWM state, temperature-aware HC-SR04 echo timing (2–400 cm), ADC input, piecewise-linear LED/NPN current and power models, circuit-aware 3D component responses, `.ino` export, and USB-OTG ESP32 firmware flashing.
 - 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, four-pin tactile pushbutton, and a polarized 100 µF C1 electrolytic capacitor.
@@ -18,6 +19,16 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v2.5.0 — Interaksi sentuh dan visualisasi meja kerja 3D
+
+- Komponen yang dipilih dari baki dapat langsung diseret ke area kerja. Komponen yang sudah terpasang dapat disentuh untuk dipilih, lalu diseret untuk dipindahkan tanpa melepas kabel secara otomatis.
+- Saat komponen dilepas, posisi diperiksa kembali terhadap batas meja/breadboard, pola kaki disnap ke kisi, dan benturan footprint diuji. Jika posisi tidak valid, komponen dikembalikan ke posisi sebelumnya.
+- Gestur satu jari tetap memutar kamera ketika tidak sedang menyeret komponen; gestur dua jari mengatur zoom. Tombol **RESET KAMERA** dan **TAMPIL ATAS** menyediakan sudut pandang cepat.
+- Shader OpenGL ES 2.0 memakai pencahayaan difus dan spekular yang mengikuti posisi kamera, ditambah highlight tepi ringan. Meja kerja mendapat trim, sekrup, dan area servis yang lebih jelas.
+- Interaksi pemindahan memakai ray casting layar-ke-bidang meja yang sama dengan placement, sehingga gerakan jari diterjemahkan ke koordinat dunia 3D, bukan memakai perpindahan piksel perkiraan.
+
+**Batas visual v2.5.0:** geometri komponen tetap merupakan model edukatif bergaya, bukan scan CAD dari setiap varian komponen. Pencahayaan spekular meningkatkan kedalaman visual tetapi belum merupakan PBR penuh; tekstur material, bayangan dinamis, ambient occlusion, refleksi lingkungan, dan kalibrasi warna/fotometri perangkat belum dimodelkan. Akurasi penempatan tetap bergantung pada ukuran layar, sudut kamera, dan target sentuhan.
 
 ## v2.4.0 — ESR kapasitor dan resistansi keluaran GPIO
 

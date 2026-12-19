@@ -98,6 +98,7 @@ class Noval3DActivity : Activity() {
     private var downY = 0f
     private var dragging = false
     private var lastPinch = 0f
+    private var partDragGesture = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,7 +139,7 @@ class Noval3DActivity : Activity() {
         root.addView(glView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         status = TextView(this).apply {
-            text = "Pilih komponen atau MODE KABEL. Susunan dan kabel tersimpan otomatis."
+            text = "Pilih komponen lalu seret ke meja. Seret komponen terpasang untuk memindahkannya; cubit untuk zoom."
             setTextColor(Color.rgb(111, 222, 203))
             textSize = 10.5f
             setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -276,6 +277,8 @@ class Noval3DActivity : Activity() {
             "PERIKSA" to { scene.checkCircuit() },
             "RUN DEMO" to { scene.runDemo() },
             "TEKAN TOMBOL" to { scene.toggleButton() },
+            "RESET KAMERA" to { scene.resetCamera() },
+            "TAMPIL ATAS" to { scene.setTopView() },
             "PUTAR 90°" to { scene.rotateSelected() },
             "UNDO KABEL" to { scene.undoWire() },
             "RESET SEMUA" to { scene.resetAll() }
@@ -319,8 +322,13 @@ class Noval3DActivity : Activity() {
                 downY = event.y
                 dragging = false
                 lastPinch = 0f
+                partDragGesture = scene.beginPartDrag(event.x, event.y, glView.width, glView.height)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                if (partDragGesture) {
+                    scene.cancelPartDrag()
+                    partDragGesture = false
+                }
                 if (event.pointerCount >= 2) lastPinch = pointerDistance(event)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -333,18 +341,30 @@ class Noval3DActivity : Activity() {
                     val dx = event.x - lastX
                     val dy = event.y - lastY
                     if (kotlin.math.abs(event.x - downX) > dp(5) || kotlin.math.abs(event.y - downY) > dp(5)) dragging = true
-                    if (dragging) scene.orbit(dx, dy)
+                    if (dragging) {
+                        if (partDragGesture) {
+                            scene.dragPartToScreen(event.x, event.y, glView.width, glView.height)
+                        } else {
+                            scene.orbit(dx, dy)
+                        }
+                    }
                     lastX = event.x
                     lastY = event.y
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (!dragging && kotlin.math.abs(event.x - downX) < dp(12) && kotlin.math.abs(event.y - downY) < dp(12)) {
+                if (partDragGesture) {
+                    scene.finishPartGesture(event.x, event.y, glView.width, glView.height, dragging)
+                } else if (!dragging && kotlin.math.abs(event.x - downX) < dp(12) &&
+                    kotlin.math.abs(event.y - downY) < dp(12)) {
                     scene.handleTapScreen(event.x, event.y, glView.width, glView.height)
                 }
+                partDragGesture = false
                 lastPinch = 0f
             }
             MotionEvent.ACTION_CANCEL -> {
+                if (partDragGesture) scene.cancelPartDrag()
+                partDragGesture = false
                 lastPinch = 0f
                 dragging = false
             }
@@ -389,10 +409,17 @@ private class Noval3DRenderer(
     private var normalHandle = 0
     private var colorHandle = 0
     private var matrixHandle = 0
+    private var cameraPositionHandle = 0
+    private var lightDirectionHandle = 0
     private var yaw = 0.42f
     private var pitch = 0.88f
     private var distance = 17.5f
     private var aspect = 1f
+    private var movingPartKind: PartKind? = null
+    private var movingPartStartX = 0f
+    private var movingPartStartZ = 0f
+    private var movingPartWasPlaced = false
+    private var movingPartWasOnBreadboard = false
 
     private val holeRows = floatArrayOf(-1.40f, -1.08f, -0.76f, -0.44f, -0.12f, 0.44f, 0.76f, 1.08f, 1.40f, 1.72f)
     private val rowNames = listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
@@ -757,6 +784,168 @@ private class Noval3DRenderer(
         if (factor > 0f) distance = (distance / factor).coerceIn(9.5f, 25f)
     }
 
+    @Synchronized fun resetCamera() {
+        yaw = 0.42f
+        pitch = 0.88f
+        distance = 17.5f
+        report("Kamera kembali ke sudut kerja awal.")
+    }
+
+    @Synchronized fun setTopView() {
+        yaw = 0.42f
+        pitch = 1.34f
+        distance = 14.5f
+        report("Tampilan atas aktif. Seret satu jari untuk mengubah sudut pandang.")
+    }
+
+    @Synchronized fun beginPartDrag(x: Float, y: Float, width: Int, height: Int): Boolean {
+        if (wireMode || movingPartKind != null) return false
+
+        // A component selected from the tray can be dragged directly onto the workbench.
+        val paletteKind = selectedKind
+        if (paletteKind != null) {
+            val palettePart = parts.firstOrNull { it.kind == paletteKind }
+            if (palettePart != null && !palettePart.placed) {
+                startPartMove(palettePart)
+                return true
+            }
+        }
+
+        val hit = pickPlacedPart(x, y, width, height) ?: return false
+        selectedKind = hit.kind
+        startPartMove(hit)
+        report("${hit.kind.title} dipilih. Seret untuk memindahkan; lepaskan untuk snap ke kisi.")
+        dirty = true
+        return true
+    }
+
+    private fun startPartMove(part: ScenePart) {
+        movingPartKind = part.kind
+        movingPartStartX = part.x
+        movingPartStartZ = part.z
+        movingPartWasPlaced = part.placed
+        movingPartWasOnBreadboard = part.onBreadboard
+    }
+
+    @Synchronized fun dragPartToScreen(x: Float, y: Float, width: Int, height: Int) {
+        val kind = movingPartKind ?: return
+        val point = boardPointAtScreen(x, y, width, height) ?: return
+        val part = parts.firstOrNull { it.kind == kind } ?: return
+        part.x = point.first
+        part.z = point.second
+        part.placed = true
+        part.onBreadboard = kind.needsBreadboard
+        dirty = true
+    }
+
+    @Synchronized fun finishPartGesture(
+        x: Float,
+        y: Float,
+        width: Int,
+        height: Int,
+        moved: Boolean
+    ) {
+        val kind = movingPartKind ?: return
+        val part = parts.firstOrNull { it.kind == kind } ?: run {
+            movingPartKind = null
+            return
+        }
+        selectedKind = kind
+        if (!moved && movingPartWasPlaced) {
+            report("${kind.title} dipilih. Seret komponen untuk memindahkannya atau gunakan PUTAR 90°.")
+            dirty = true
+            movingPartKind = null
+            return
+        }
+
+        val placed = placeAtScreen(x, y, width, height)
+        if (!placed) {
+            part.x = movingPartStartX
+            part.z = movingPartStartZ
+            part.placed = movingPartWasPlaced
+            part.onBreadboard = movingPartWasOnBreadboard
+            selectedKind = kind
+            dirty = true
+        }
+        movingPartKind = null
+    }
+
+    @Synchronized fun cancelPartDrag() {
+        val kind = movingPartKind ?: return
+        val part = parts.firstOrNull { it.kind == kind }
+        if (part != null) {
+            part.x = movingPartStartX
+            part.z = movingPartStartZ
+            part.placed = movingPartWasPlaced
+            part.onBreadboard = movingPartWasOnBreadboard
+            dirty = true
+        }
+        movingPartKind = null
+    }
+
+    private fun pickPlacedPart(x: Float, y: Float, width: Int, height: Int): ScenePart? {
+        if (width <= 0 || height <= 0) return null
+        val view = FloatArray(16)
+        val projection = FloatArray(16)
+        val vp = FloatArray(16)
+        buildCamera(view, projection, width.toFloat() / height.toFloat())
+        Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
+
+        fun project(px: Float, py: Float, pz: Float): Pair<Float, Float>? {
+            val clip = FloatArray(4)
+            Matrix.multiplyMV(clip, 0, vp, 0, floatArrayOf(px, py, pz, 1f), 0)
+            if (clip[3] <= 0.001f) return null
+            val ndcX = clip[0] / clip[3]
+            val ndcY = clip[1] / clip[3]
+            return Pair((ndcX + 1f) * width * 0.5f, (1f - ndcY) * height * 0.5f)
+        }
+
+        return parts.asSequence().filter { it.placed }.mapNotNull { part ->
+            val kind = part.kind
+            val center = project(part.x, if (part.onBreadboard) 0.48f else 0.42f, part.z) ?: return@mapNotNull null
+            val edgeX = project(part.x + kind.width * 0.5f, if (part.onBreadboard) 0.48f else 0.42f, part.z)
+            val edgeZ = project(part.x, if (part.onBreadboard) 0.48f else 0.42f, part.z + kind.depth * 0.5f)
+            val halfWidthPx = edgeX?.let { kotlin.math.abs(it.first - center.first) } ?: 0f
+            val halfDepthPx = edgeZ?.let { kotlin.math.abs(it.second - center.second) } ?: 0f
+            val hitRadius = max(34f, max(halfWidthPx, halfDepthPx) + 22f)
+            val deltaX = x - center.first
+            val deltaY = y - center.second
+            val distanceSquared = deltaX * deltaX + deltaY * deltaY
+            if (distanceSquared <= hitRadius * hitRadius) Pair(part, distanceSquared) else null
+        }.minByOrNull { it.second }?.first
+    }
+
+    private fun boardPointAtScreen(screenX: Float, screenY: Float, width: Int, height: Int): Pair<Float, Float>? {
+        if (width <= 0 || height <= 0) return null
+        val view = FloatArray(16)
+        val projection = FloatArray(16)
+        val vp = FloatArray(16)
+        val inverse = FloatArray(16)
+        buildCamera(view, projection, width.toFloat() / height.toFloat())
+        Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
+        if (!Matrix.invertM(inverse, 0, vp, 0)) return null
+        val ndcX = 2f * screenX / width - 1f
+        val ndcY = 1f - 2f * screenY / height
+        val near = FloatArray(4)
+        val far = FloatArray(4)
+        Matrix.multiplyMV(near, 0, inverse, 0, floatArrayOf(ndcX, ndcY, -1f, 1f), 0)
+        Matrix.multiplyMV(far, 0, inverse, 0, floatArrayOf(ndcX, ndcY, 1f, 1f), 0)
+        if (kotlin.math.abs(near[3]) < 0.0001f || kotlin.math.abs(far[3]) < 0.0001f) return null
+        val nx = near[0] / near[3]
+        val ny = near[1] / near[3]
+        val nz = near[2] / near[3]
+        val fx = far[0] / far[3]
+        val fy = far[1] / far[3]
+        val fz = far[2] / far[3]
+        val dx = fx - nx
+        val dy = fy - ny
+        val dz = fz - nz
+        if (kotlin.math.abs(dy) < 0.0001f) return null
+        val t = (0.225f - ny) / dy
+        if (t < 0f) return null
+        return Pair(nx + dx * t, nz + dz * t)
+    }
+
     @Synchronized fun handleTapScreen(x: Float, y: Float, width: Int, height: Int) {
         if (wireMode) {
             val target = pickEndpoint(x, y, width, height)
@@ -798,42 +987,15 @@ private class Noval3DRenderer(
         if (selectedKind != null) placeAtScreen(x, y, width, height)
     }
 
-    @Synchronized private fun placeAtScreen(screenX: Float, screenY: Float, width: Int, height: Int) {
-        val kind = selectedKind ?: return
-        if (width <= 0 || height <= 0) return
-        val view = FloatArray(16)
-        val projection = FloatArray(16)
-        val vp = FloatArray(16)
-        val inverse = FloatArray(16)
-        buildCamera(view, projection, width.toFloat() / height.toFloat())
-        Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
-        if (!Matrix.invertM(inverse, 0, vp, 0)) {
-            report("Kamera belum siap.")
-            return
+    @Synchronized private fun placeAtScreen(screenX: Float, screenY: Float, width: Int, height: Int): Boolean {
+        val kind = selectedKind ?: return false
+        val item = parts.firstOrNull { it.kind == kind } ?: return false
+        val boardPoint = boardPointAtScreen(screenX, screenY, width, height) ?: run {
+            report("Kamera belum siap atau titik sentuh berada di luar meja.")
+            return false
         }
-        val ndcX = 2f * screenX / width - 1f
-        val ndcY = 1f - 2f * screenY / height
-        val near = FloatArray(4)
-        val far = FloatArray(4)
-        Matrix.multiplyMV(near, 0, inverse, 0, floatArrayOf(ndcX, ndcY, -1f, 1f), 0)
-        Matrix.multiplyMV(far, 0, inverse, 0, floatArrayOf(ndcX, ndcY, 1f, 1f), 0)
-        if (abs(near[3]) < 0.0001f || abs(far[3]) < 0.0001f) return
-        val nx = near[0] / near[3]
-        val ny = near[1] / near[3]
-        val nz = near[2] / near[3]
-        val fx = far[0] / far[3]
-        val fy = far[1] / far[3]
-        val fz = far[2] / far[3]
-        val dx = fx - nx
-        val dy = fy - ny
-        val dz = fz - nz
-        if (abs(dy) < 0.0001f) return
-        val t = (0.225f - ny) / dy
-        if (t < 0f) return
-        var targetX = nx + dx * t
-        var targetZ = nz + dz * t
-
-        val item = parts.firstOrNull { it.kind == kind } ?: return
+        var targetX = boardPoint.first
+        var targetZ = boardPoint.second
         val widthPart = if (item.rotation % 180 == 90) kind.depth else kind.width
         val depthPart = if (item.rotation % 180 == 90) kind.width else kind.depth
 
@@ -842,11 +1004,11 @@ private class Noval3DRenderer(
             val firstOffset = terminalPattern(probe).first()
             val snappedX = nearestHoleX(targetX + firstOffset.second) ?: run {
                 report("Kaki pertama berada di luar kisi kolom.")
-                return
+                return false
             }
             val snappedZ = nearestHoleZ(targetZ + firstOffset.third) ?: run {
                 report("Kaki pertama berada di luar kisi baris.")
-                return
+                return false
             }
             targetX = snappedX - firstOffset.second
             targetZ = snappedZ - firstOffset.third
@@ -854,18 +1016,18 @@ private class Noval3DRenderer(
             val pins = terminalPattern(ScenePart(kind, targetX, targetZ, rotation = item.rotation))
             if (pins.any { nearestHoleX(it.second) == null || nearestHoleZ(it.third) == null }) {
                 report("Tidak semua kaki sejajar dengan lubang breadboard pada orientasi ini.")
-                return
+                return false
             }
             if (abs(targetX) + widthPart / 2f > 3.08f || abs(targetZ) + depthPart / 2f > 2.02f) {
                 report("Tapak komponen keluar dari batas breadboard.")
-                return
+                return false
             }
         } else {
             if (abs(targetX) > 7.8f || abs(targetZ) > 3.8f ||
                 (abs(targetX) < 3.55f && abs(targetZ) < 2.25f) ||
                 targetX > 3.55f || (targetX < -3.5f && abs(targetZ) < 1.0f)) {
                 report("Pilih ruang meja kosong di luar ESP32, breadboard, dan baki komponen.")
-                return
+                return false
             }
         }
 
@@ -876,7 +1038,7 @@ private class Noval3DRenderer(
         }
         if (overlap) {
             report("Benturan: tapak komponen menimpa komponen lain.")
-            return
+            return false
         }
 
         item.x = targetX
@@ -888,6 +1050,7 @@ private class Noval3DRenderer(
         saveState()
         dirty = true
         report("${kind.title} terpasang; seluruh kaki disnap ke kisi breadboard.")
+        return true
     }
 
     private fun nearestHoleX(x: Float): Float? {
@@ -1493,25 +1656,30 @@ private class Noval3DRenderer(
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         val vertexShader = """
             uniform mat4 uMvp;
+            uniform vec3 uCameraPosition;
+            uniform vec3 uLightDirection;
             attribute vec3 aPosition;
             attribute vec3 aNormal;
             attribute vec3 aColor;
-            varying vec3 vColor;
-            varying float vLight;
+            varying vec3 vLitColor;
             void main() {
                 gl_Position = uMvp * vec4(aPosition, 1.0);
                 vec3 n = normalize(aNormal);
-                vec3 lightDir = normalize(vec3(-0.45, 0.85, 0.55));
-                vLight = 0.38 + 0.62 * max(dot(n, lightDir), 0.0);
-                vColor = aColor;
+                vec3 lightDir = normalize(uLightDirection);
+                vec3 viewDir = normalize(uCameraPosition - aPosition);
+                vec3 halfDir = normalize(lightDir + viewDir);
+                float diffuse = max(dot(n, lightDir), 0.0);
+                float specular = pow(max(dot(n, halfDir), 0.0), 32.0) *
+                    (0.08 + 0.16 * diffuse);
+                float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.045;
+                vLitColor = aColor * (0.31 + 0.69 * diffuse) + vec3(specular + rim);
             }
         """.trimIndent()
         val fragmentShader = """
             precision mediump float;
-            varying vec3 vColor;
-            varying float vLight;
+            varying vec3 vLitColor;
             void main() {
-                gl_FragColor = vec4(vColor * vLight, 1.0);
+                gl_FragColor = vec4(clamp(vLitColor, 0.0, 1.0), 1.0);
             }
         """.trimIndent()
         program = createProgram(vertexShader, fragmentShader)
@@ -1519,6 +1687,8 @@ private class Noval3DRenderer(
         normalHandle = GLES20.glGetAttribLocation(program, "aNormal")
         colorHandle = GLES20.glGetAttribLocation(program, "aColor")
         matrixHandle = GLES20.glGetUniformLocation(program, "uMvp")
+        cameraPositionHandle = GLES20.glGetUniformLocation(program, "uCameraPosition")
+        lightDirectionHandle = GLES20.glGetUniformLocation(program, "uLightDirection")
         synchronized(this) {
             rebuildMesh()
         }
@@ -1544,13 +1714,20 @@ private class Noval3DRenderer(
         val view = FloatArray(16)
         val projection = FloatArray(16)
         val vp = FloatArray(16)
+        val cameraPosition = FloatArray(3)
         synchronized(this) {
             buildCamera(view, projection, aspect)
+            val horizontal = distance * cos(pitch)
+            cameraPosition[0] = horizontal * sin(yaw)
+            cameraPosition[1] = distance * sin(pitch)
+            cameraPosition[2] = horizontal * cos(yaw)
         }
         Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
 
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(matrixHandle, 1, false, vp, 0)
+        GLES20.glUniform3f(cameraPositionHandle, cameraPosition[0], cameraPosition[1], cameraPosition[2])
+        GLES20.glUniform3f(lightDirectionHandle, -0.45f, 0.85f, 0.55f)
         val stride = 9 * 4
         val pBuffer = buffer.duplicate()
         pBuffer.position(0)
@@ -1985,6 +2162,20 @@ private class Noval3DRenderer(
             m.box(5.7f, 0.116f, z, 3.98f, 0.008f, 0.018f, Color.rgb(93, 109, 122))
         }
         m.box(5.7f, 0.119f, 0f, 0.025f, 0.008f, 7.55f, Color.rgb(93, 109, 122))
+
+        // Workbench edge trim, recessed fasteners, and a marked service area.
+        m.box(0f, 0.037f, -4.31f, 16.45f, 0.025f, 0.055f, Color.rgb(82, 99, 115))
+        m.box(0f, 0.037f, 4.31f, 16.45f, 0.025f, 0.055f, Color.rgb(82, 99, 115))
+        m.box(-8.22f, 0.037f, 0f, 0.055f, 0.025f, 8.55f, Color.rgb(82, 99, 115))
+        m.box(8.22f, 0.037f, 0f, 0.055f, 0.025f, 8.55f, Color.rgb(82, 99, 115))
+        for (sx in floatArrayOf(-8.0f, 8.0f)) {
+            for (sz in floatArrayOf(-4.0f, 4.0f)) {
+                m.cylinder(sx, 0.031f, sz, 0.075f, 0.018f, 12, Color.rgb(151, 164, 174))
+                m.box(sx, 0.050f, sz, 0.055f, 0.004f, 0.012f, Color.rgb(47, 57, 67))
+            }
+        }
+        m.box(-7.1f, 0.035f, -3.55f, 1.45f, 0.012f, 0.34f, Color.rgb(29, 50, 65))
+        m.box(-7.1f, 0.043f, -3.55f, 0.95f, 0.006f, 0.025f, Color.rgb(77, 181, 173))
     }
 
     private fun addEsp32(m: SceneMeshBuilder) {
