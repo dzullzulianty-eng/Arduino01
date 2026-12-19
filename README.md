@@ -2,11 +2,12 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.5.0
+## Current development stage: 2.6.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
 - Native OpenGL ES 2.0 3D workbench with one-finger camera orbit, pinch zoom, draggable tray components, direct repositioning of installed components, camera presets, breadboard-hole snapping, rotation, and footprint collision rejection.
+- Procedural 3x5 vector silkscreen on the breadboard and ESP32 board: row/column references, rail polarity, header pin labels, plated-pad details, and module identification markings.
 - Camera-relative diffuse/specular lighting, subtle rim highlights, and added workbench trim/fastener geometry improve depth cues while keeping the renderer compatible with OpenGL ES 2.0 devices.
 - Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
 - Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime on a dedicated worker thread, monotonic `millis()`/`micros()` clock, Serial Monitor, GPIO/PWM state, temperature-aware HC-SR04 echo timing (2–400 cm), ADC input, piecewise-linear LED/NPN current and power models, circuit-aware 3D component responses, `.ino` export, and USB-OTG ESP32 firmware flashing.
@@ -19,6 +20,16 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - The checker reports missing nets, shorts between separate circuit nets, and an incorrect/incomplete HC-SR04 ECHO divider arrangement. Optional LED wiring is checked only after the learner starts using the LED/R3; optional pushbutton wiring is checked only after a button terminal is connected.
 - The SIMULASI tab includes a virtual LED indicator and GPIO33 pushbutton control; the virtual button uses active-low INPUT_PULLUP logic.
 - SIMULASI screen with virtual distance input, OLED-like output, servo angle, buzzer state, and behavior log.
+
+## v2.6.0 — Silkscreen PCB dan detail komponen 3D
+
+- Breadboard kini menampilkan label baris A–J, nomor kolom 1–15, serta tanda polaritas rail positif/negatif pada permukaan papan.
+- ESP32 DevKit menampilkan label pin pada kedua sisi header sesuai urutan papan 30-pin yang didokumentasikan, termasuk TX0/RX0, 3V3, GND, dan VIN/5V.
+- Pad header memakai lapisan annular berwarna logam, lubang gelap, dan pin emas; model juga mendapat detail jembatan USB-UART, regulator 3.3 V, kaki SMD, dan penanda modul ESP-WROOM-32.
+- OLED, HC-SR04, buzzer aktif, modul regulator 5 V, dan servo SG90 mendapat penanda identifikasi pada papan masing-masing. Buzzer memiliki detail ventilasi pada tutupnya; servo mendapat hub tanduk yang lebih jelas; tombol mendapat permukaan aktuator bulat.
+- Tulisan dirender dari glyph vektor 3×5 langsung sebagai geometri OpenGL ES 2.0 sehingga tidak memerlukan aset font bitmap atau dependensi grafis tambahan.
+
+**Batas visual v2.6.0:** penanda 3D merupakan silkscreen prosedural untuk keterbacaan dan orientasi belajar, bukan layout PCB hasil reverse-engineering atau file CAD/gerber dari satu varian ESP32 tertentu. Ukuran pad, jalur, posisi komponen SMD, serta warna material bersifat ilustratif. Detail visual ini tidak mengubah konektivitas listrik, urutan pin firmware, atau hasil pemeriksaan rangkaian. Bayangan dinamis, tekstur resolusi tinggi, ambient occlusion, serta model mekanis CAD komponen masih belum tersedia.
 
 ## v2.5.0 — Interaksi sentuh dan visualisasi meja kerja 3D
 
