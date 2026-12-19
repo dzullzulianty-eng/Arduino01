@@ -1,6 +1,7 @@
 package id.noval.robotlab
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.content.Intent
 import android.content.SharedPreferences
@@ -272,6 +273,7 @@ class Noval3DActivity : Activity() {
             setPadding(dp(6), dp(3), dp(6), dp(3))
         }
         val controls = listOf(
+            "PAPAN TUTORIAL" to { showTutorialBoards() },
             "KODE" to { startActivity(Intent(this, ArduinoSketchActivity::class.java)) },
             "MODE KABEL" to { scene.toggleWireMode() },
             "PERIKSA" to { scene.checkCircuit() },
@@ -293,6 +295,23 @@ class Noval3DActivity : Activity() {
 
         scene.onStatus = { message -> runOnUiThread { setStatus(message) } }
         setContentView(root)
+    }
+
+    private fun showTutorialBoards() {
+        AlertDialog.Builder(this)
+            .setTitle("PAPAN TUTORIAL SIAP PAKAI")
+            .setMessage(
+                "ROBOT PENGHINDAR HALANGAN\\n\\n" +
+                    "Papan akan dipasang otomatis dengan ESP32, HC-SR04, OLED, buzzer, servo SG90, modul suplai 5V, resistor pembagi ECHO 1 kΩ dan 1.5 kΩ, serta seluruh kabel yang diperlukan.\\n\\n" +
+                    "Kode contoh juga dimuat otomatis. Buka KODE, tekan BUILD, lalu RUN. Ubah nilai batas jarak untuk mencoba perilaku robot.\\n\\n" +
+                    "Papan tutorial ini adalah rangkaian virtual. Untuk board ESP32 fisik, gunakan firmware Arduino C++ pada folder examples dan periksa kembali pinout serta catu daya sebelum menghubungkan perangkat."
+            )
+            .setPositiveButton("PASANG PAPAN") { _, _ ->
+                SketchRuntimeSession.stop()
+                scene.installObstacleTutorial()
+            }
+            .setNegativeButton("BATAL", null)
+            .show()
     }
 
     private fun makeButton(label: String, action: () -> Unit): Button {
@@ -759,6 +778,100 @@ private class Noval3DRenderer(
         saveState()
         dirty = true
         report("Semua posisi komponen dan kabel direset.")
+    }
+
+    @Synchronized fun installObstacleTutorial() {
+        parts.forEach {
+            it.x = it.trayX
+            it.z = it.trayZ
+            it.placed = false
+            it.onBreadboard = false
+            it.rotation = 0
+        }
+        wires.clear()
+
+        fun place(kind: PartKind, x: Float, z: Float, onBreadboard: Boolean = kind.needsBreadboard) {
+            val part = parts.first { it.kind == kind }
+            part.x = x
+            part.z = z
+            part.placed = true
+            part.onBreadboard = onBreadboard
+            part.rotation = 0
+        }
+
+        // Coordinates are aligned with the virtual breadboard's 0.32-unit grid.
+        // The external servo is placed beside the breadboard; the supply module
+        // and all through-hole components are already seated on the board.
+        place(PartKind.OLED, -1.76f, 1.13f)
+        place(PartKind.BUZZER, 1.92f, 1.13f)
+        place(PartKind.HC_SR04, 0.16f, -1.03f)
+        place(PartKind.R1, 1.44f, 0.44f)
+        place(PartKind.R2, 1.44f, -0.12f)
+        place(PartKind.POWER, 1.92f, -1.03f)
+        place(PartKind.SERVO, 5.20f, -1.20f, onBreadboard = false)
+
+        wires.addAll(
+            listOf(
+                Wire3D("esp-3V3", "oled-vcc"),
+                Wire3D("esp-3V3", "buzz-vcc"),
+                Wire3D("esp-GND", "oled-gnd"),
+                Wire3D("esp-GND", "buzz-gnd"),
+                Wire3D("esp-GND", "sonar-gnd"),
+                Wire3D("esp-GND", "ext5-gnd"),
+                Wire3D("esp-GND", "servo-gnd"),
+                Wire3D("esp-GPIO21", "oled-sda"),
+                Wire3D("esp-GPIO22", "oled-scl"),
+                Wire3D("esp-VIN5V", "sonar-vcc"),
+                Wire3D("esp-GPIO26", "sonar-trig"),
+                Wire3D("ext5-vcc", "servo-vcc"),
+                Wire3D("esp-GPIO18", "servo-sig"),
+                Wire3D("esp-GPIO23", "buzz-sig"),
+                Wire3D("sonar-echo", "r1-a"),
+                Wire3D("r1-b", "esp-GPIO34"),
+                Wire3D("r1-b", "r2-a"),
+                Wire3D("r2-b", "esp-GND")
+            )
+        )
+
+        selectedKind = null
+        wireMode = false
+        firstWireEndpoint = null
+        simulationRunning = false
+        buttonPressed = false
+        buzzerActive = false
+        ledActive = false
+        servoAngle = 0
+        servoPositionDegrees = 0.0
+        servoTargetAngle = 0
+        servoCommandPulseMicros = NovalServoModel.MIN_PULSE_MICROS
+        servoConnectedActive = false
+        distanceCm = 45
+        oledLine1 = "NOVAL SIAP"
+        oledLine2 = "Jarak: 45 cm"
+
+        preferences.edit()
+            .putString("active_tutorial_id", "robot_penghindar_halangan")
+            .putString("sketch_source", NovalTutorialBoards.OBSTACLE_ROBOT_SKETCH)
+            .putString("sketch_source_2", "")
+            .putInt("distance_cm", distanceCm)
+            .putBoolean("hardware_button_pressed", false)
+            .putBoolean("sketch_running", false)
+            .apply()
+
+        yaw = 0.42f
+        pitch = 0.88f
+        distance = 17.5f
+        saveState()
+
+        val validation = checkCircuitInternal()
+        dirty = true
+        report(
+            if (validation.passed) {
+                "PAPAN TUTORIAL TERPASANG • semua komponen dan kabel siap. Koneksi lulus pemeriksaan. Buka KODE → BUILD → RUN."
+            } else {
+                "Papan tutorial dipasang, tetapi pemeriksaan menemukan: ${checkMessage(validation)}"
+            }
+        )
     }
 
     @Synchronized fun undoWire() {
