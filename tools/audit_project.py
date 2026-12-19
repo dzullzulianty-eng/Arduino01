@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 32' in gradle and 'versionName = "2.6.0"' in gradle,
-            "Android project version should be 2.6.0")
+    require('versionCode = 33' in gradle and 'versionName = "2.7.0"' in gradle,
+            "Android project version should be 2.7.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -619,7 +619,7 @@ def audit_android_and_docs() -> None:
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki",
                   "OLED SSD1306", "Kapasitor C1"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.6.0" in readme
+    require("Current development stage: 2.7.0" in readme
             and "Silkscreen PCB dan detail komponen 3D" in readme
             and "glyph vektor 3×5" in readme
             and "Interaksi sentuh dan visualisasi meja kerja 3D" in readme
