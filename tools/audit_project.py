@@ -186,8 +186,8 @@ def audit_android_and_docs() -> None:
     chip_json_text = read("wokwi/noval-npn.chip.json")
     chip_c = read("wokwi/noval-npn.chip.c")
 
-    require('versionCode = 29' in gradle and 'versionName = "2.3.0"' in gradle,
-            "Android project version should be 2.3.0")
+    require('versionCode = 30' in gradle and 'versionName = "2.4.0"' in gradle,
+            "Android project version should be 2.4.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -514,6 +514,12 @@ def audit_android_and_docs() -> None:
     for marker in ("MIN_CAPACITANCE_FARADS", "MAX_CAPACITANCE_FARADS",
                    "fun digitalOutputVoltage", "fun stepBackwardEuler", "capacitanceFarads / dtSeconds",
                    "leakageResistanceOhms", "leakageConductance",
+                   "esrOhms", "MAX_ESR_OHMS", "fun coreNode",
+                   "terminalVoltageVolts", "seriesBranchCurrentMilliAmps",
+                   "esrVoltageDropVolts", "esrPowerMilliwatts",
+                   "DEFAULT_OUTPUT_RESISTANCE_OHMS = 40.0",
+                   "WARNING_CURRENT_MILLIAMPS = 20.0", "pin !in 0..33",
+                   "fun exceedsWarningCurrent",
                    "val leakageCurrentAmps = capacitor.leakageResistanceOhms?.let { voltage / it } ?: 0.0",
                    "currentAmps = capacitor.capacitanceFarads * (voltage - previous) / dtSeconds",
                    "storedEnergyMilliJoules", "TransientResistorResult",
@@ -527,6 +533,11 @@ def audit_android_and_docs() -> None:
                    "capacitorRetainsChargeWhenNoLeakagePathExists",
                    "capacitorDielectricLeakageCausesMeasuredSelfDischarge",
                    "capacitorSelfDischargeDecreasesMonotonicallyOverTime",
+                   "capacitorEsrSeparatesTerminalVoltageCoreVoltageAndDissipation",
+                   "capacitorEsrBranchCurrentBalancesCapacitorAndLeakageCurrents",
+                   "internalDielectricLeakageDischargesCoreWithOpenExternalLeadBehindEsr",
+                   "gpioOutputResistanceCausesLoadDependentVoltageDropAndCurrentWarning",
+                   "gpioElectricalFactoryRejectsInvalidPinsAndVoltages",
                    "twoCapacitorsShareTheSameNodalNetwork",
                    "capacitorWithoutVoltageReferenceIsMarkedFloating",
                    "invalidCapacitanceAndInvalidPreviousStateAreRejected",
@@ -537,9 +548,15 @@ def audit_android_and_docs() -> None:
             and 'Triple("cap-plus"' in scene3d and 'Triple("cap-minus"' in scene3d,
             "3D workbench must expose a polarized capacitor with two distinct terminals")
     require("leakageResistanceOhms = 1_000_000.0" in scene3d
+            and "esrOhms = NovalTransientElectricalModel.ILLUSTRATIVE_C1_ESR_OHMS" in scene3d
+            and "NovalGpioElectricalModel.source(pin, outputVoltage)" in scene3d
+            and "NovalGpioElectricalModel.seriesResistor(" in scene3d
+            and "device_transient_c1_esr_power_mw" in scene3d
+            and "device_transient_c1_terminal_voltage_v" in scene3d
+            and "device_gpio_output_max_current_ma" in scene3d
+            and "GPIO_OVERCURRENT" in scene3d
             and "device_transient_c1_leakage_ma" in scene3d
             and "digitalOutputVoltage(" in scene3d
-            and "ESP32 GPIO$pin OUTPUT" in scene3d
             and "toneIsSupported" in scene3d
             and "NovalBuzzerModel.MIN_SIGNAL_FREQUENCY_HZ" in scene3d,
             "RC solver must receive live digital GPIO and averaged PWM/tone output levels")
@@ -556,11 +573,15 @@ def audit_android_and_docs() -> None:
             and '"INVALID", "INVALID_DT" -> "RC C1: INPUT / LANGKAH WAKTU INVALID"' in live_monitor,
             "RC invalid-time-step state must be visible and block circuit validation")
     for field in ("device_transient_c1_status", "device_transient_c1_voltage_v",
+                  "device_transient_c1_terminal_voltage_v", "device_transient_c1_esr_drop_v",
+                  "device_transient_c1_esr_power_mw", "device_transient_c1_branch_current_ma",
                   "device_transient_c1_current_ma", "device_transient_c1_leakage_ma",
+                  "device_gpio_output_max_current_ma", "device_gpio_output_status",
                   "device_transient_c1_energy_mj"):
         require(field in scene3d, f"Transient capacitor telemetry missing: {field}")
-    require("RC C1:" in live_monitor and "CHARGING" in live_monitor
-            and "DISCHARGING" in live_monitor and "Ileak" in live_monitor
+    require("RC C1:" in live_monitor and "C1 CHG" in live_monitor
+            and "C1 DIS" in live_monitor and " Il" in live_monitor
+            and "GPIO Imax" in live_monitor and "ESR" in live_monitor
             and "REVERSED" in live_monitor,
             "Live monitor must expose RC capacitor state and safety diagnostics")
     require("maxLines = 10" in sketch_ui and "dp(150)" in sketch_ui,
@@ -577,7 +598,11 @@ def audit_android_and_docs() -> None:
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki",
                   "OLED SSD1306", "Kapasitor C1"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.3.0" in readme
+    require("Current development stage: 2.4.0" in readme
+            and "ESR kapasitor dan resistansi keluaran GPIO" in readme
+            and "resistansi keluaran nominal ilustratif 40 Ω" in readme
+            and "GPIO34–39 pada ESP32 klasik ditolak sebagai keluaran" in readme
+            and "ambang peringatan simulasi 20 mA" in readme
             and "Kebocoran internal dan pelepasan muatan kapasitor" in readme
             and "resistansi ekuivalen ilustratif 1 MΩ" in readme
             and "Solver transien RC dan kapasitor nyata" in readme

@@ -420,10 +420,17 @@ private class Noval3DRenderer(
     private var lastTransientStepMicros = 0L
     private val previousCapacitorVoltages = mutableMapOf<String, Double>()
     private var transientCapacitorVoltage = 0.0
+    private var transientCapacitorTerminalVoltage = 0.0
     private var transientCapacitorCurrentMilliAmps = 0.0
     private var transientCapacitorLeakageCurrentMilliAmps = 0.0
+    private var transientCapacitorSeriesCurrentMilliAmps = 0.0
+    private var transientCapacitorEsrDropVolts = 0.0
+    private var transientCapacitorEsrPowerMilliwatts = 0.0
     private var transientCapacitorEnergyMilliJoules = 0.0
     private var transientCapacitorStatus = "OPEN"
+    private var transientGpioOutputMaxCurrentMilliAmps = 0.0
+    private var transientGpioOutputStatus = "IDLE"
+    private var transientGpioOutputFaultPin = -1
     private var buzzerActive = false
     private var ledActive = false
     private var ledBrightness = 0f
@@ -440,9 +447,27 @@ private class Noval3DRenderer(
             "device_transient_c1_voltage_v", 0f
         ).toDouble().coerceIn(-100.0, 100.0)
         transientCapacitorVoltage = previousCapacitorVoltages["C1"] ?: 0.0
+        transientCapacitorTerminalVoltage = preferences.getFloat(
+            "device_transient_c1_terminal_voltage_v",
+            transientCapacitorVoltage.toFloat()
+        ).toDouble()
         transientCapacitorLeakageCurrentMilliAmps = preferences.getFloat(
             "device_transient_c1_leakage_ma", 0f
         ).toDouble()
+        transientCapacitorSeriesCurrentMilliAmps = preferences.getFloat(
+            "device_transient_c1_branch_current_ma", 0f
+        ).toDouble()
+        transientCapacitorEsrDropVolts = preferences.getFloat(
+            "device_transient_c1_esr_drop_v", 0f
+        ).toDouble()
+        transientCapacitorEsrPowerMilliwatts = preferences.getFloat(
+            "device_transient_c1_esr_power_mw", 0f
+        ).toDouble()
+        transientGpioOutputMaxCurrentMilliAmps = preferences.getFloat(
+            "device_gpio_output_max_current_ma", 0f
+        ).toDouble()
+        transientGpioOutputStatus = preferences.getString("device_gpio_output_status", "IDLE") ?: "IDLE"
+        transientGpioOutputFaultPin = preferences.getInt("device_gpio_output_fault_pin", -1)
         loadState()
         publishElectricalModel()
     }
@@ -673,9 +698,16 @@ private class Noval3DRenderer(
         publishBuzzerTelemetry(0, digitalHigh = false)
         previousCapacitorVoltages["C1"] = 0.0
         transientCapacitorVoltage = 0.0
+        transientCapacitorTerminalVoltage = 0.0
         transientCapacitorCurrentMilliAmps = 0.0
         transientCapacitorLeakageCurrentMilliAmps = 0.0
+        transientCapacitorSeriesCurrentMilliAmps = 0.0
+        transientCapacitorEsrDropVolts = 0.0
+        transientCapacitorEsrPowerMilliwatts = 0.0
         transientCapacitorEnergyMilliJoules = 0.0
+        transientGpioOutputMaxCurrentMilliAmps = 0.0
+        transientGpioOutputStatus = "IDLE"
+        transientGpioOutputFaultPin = -1
         transientCapacitorStatus = "OPEN"
         transientCircuitRevision = -1L
         transientLastStepNanos = 0L
@@ -683,9 +715,16 @@ private class Noval3DRenderer(
         lastTransientStepMicros = 0L
         preferences.edit()
             .putFloat("device_transient_c1_voltage_v", 0f)
+            .putFloat("device_transient_c1_terminal_voltage_v", 0f)
             .putFloat("device_transient_c1_current_ma", 0f)
             .putFloat("device_transient_c1_leakage_ma", 0f)
+            .putFloat("device_transient_c1_branch_current_ma", 0f)
+            .putFloat("device_transient_c1_esr_drop_v", 0f)
+            .putFloat("device_transient_c1_esr_power_mw", 0f)
             .putFloat("device_transient_c1_energy_mj", 0f)
+            .putFloat("device_gpio_output_max_current_ma", 0f)
+            .putString("device_gpio_output_status", "IDLE")
+            .putInt("device_gpio_output_fault_pin", -1)
             .putString("device_transient_c1_status", "OPEN")
             .apply()
         oledLine1 = "NOVAL SIAP"
@@ -933,6 +972,9 @@ private class Noval3DRenderer(
                     "REVERSED" -> issues.add("C1 terpasang terbalik: periksa polaritas kapasitor elektrolit.")
                     "OVER_VOLTAGE" -> issues.add("C1 menerima tegangan di atas rating model 6.3 V.")
                     "POWER_FAULT" -> shorts.add("Sumber rangkaian RC bertabrakan; periksa GPIO dan rail suplai.")
+                    "GPIO_OVERCURRENT" -> issues.add(
+                        "Arus GPIO${preferences.getInt("device_gpio_output_fault_pin", -1)} melewati ambang peringatan model 20 mA."
+                    )
                     "INVALID", "INVALID_DT" -> issues.add("C1 atau langkah waktu RC memiliki nilai tidak valid.")
                     "BYPASSED" -> issues.add("C1 ter-bypass: kedua terminal berada pada node yang sama.")
                     "FLOATING", "OPEN" -> missing.add("C1 belum berada pada jaringan RC yang memiliki referensi tegangan.")
@@ -1548,10 +1590,15 @@ private class Noval3DRenderer(
     private fun advanceTransientCircuit() {
         val capacitorPlaced = parts.any { it.kind == PartKind.CAPACITOR && it.placed }
         if (!capacitorPlaced) {
-            if (transientCapacitorStatus != "OPEN") {
-                transientCapacitorStatus = "OPEN"
-                publishTransientCapacitorTelemetry(force = true)
-            }
+            val telemetryChanged = transientCapacitorStatus != "OPEN" ||
+                transientGpioOutputStatus != "IDLE" ||
+                transientGpioOutputMaxCurrentMilliAmps != 0.0 ||
+                transientGpioOutputFaultPin != -1
+            transientCapacitorStatus = "OPEN"
+            transientGpioOutputStatus = "IDLE"
+            transientGpioOutputMaxCurrentMilliAmps = 0.0
+            transientGpioOutputFaultPin = -1
+            if (telemetryChanged) publishTransientCapacitorTelemetry(force = true)
             return
         }
 
@@ -1599,8 +1646,10 @@ private class Noval3DRenderer(
             sources += DcVoltageSource(node("sonar-echo"), 5.0, "HC-SR04 ECHO HIGH")
         }
 
-        // Sketch GPIO OUTPUT levels become electrical sources for RC branches.
-        // PWM/tone is reduced to its mean voltage; switching ripple is not yet solved.
+        // GPIO output is represented as a Thevenin source behind a nominal
+        // series resistance, rather than an ideal voltage imposed on the breadboard net.
+        // PWM/tone is still averaged; individual switching edges are not solved.
+        val resistors = mutableListOf<DcResistor>()
         val sketchState = runCatching {
             JSONObject(preferences.getString("sketch_live_state", "{}") ?: "{}")
         }.getOrDefault(JSONObject())
@@ -1621,13 +1670,15 @@ private class Noval3DRenderer(
                 logicLevel = gpio.optInt(key, 0),
                 pwmDuty = explicitPwmDuty
             ) ?: continue
-            sources += DcVoltageSource(
-                node("esp-GPIO$pin"), outputVoltage,
-                "ESP32 GPIO$pin OUTPUT"
-            )
+            val outputSource = NovalGpioElectricalModel.source(pin, outputVoltage) ?: continue
+            val outputResistor = NovalGpioElectricalModel.seriesResistor(
+                pin,
+                node("esp-GPIO$pin")
+            ) ?: continue
+            sources += outputSource
+            resistors += outputResistor
         }
 
-        val resistors = mutableListOf<DcResistor>()
         if (placed(PartKind.R1)) resistors += DcResistor("R1", node("r1-a"), node("r1-b"), 1_000.0)
         if (placed(PartKind.R2)) resistors += DcResistor("R2", node("r2-a"), node("r2-b"), 1_500.0)
         if (placed(PartKind.R3)) resistors += DcResistor("R3", node("r3-a"), node("r3-b"), 1_000.0)
@@ -1639,8 +1690,9 @@ private class Noval3DRenderer(
             nodeB = node("cap-minus"),
             capacitanceFarads = 100e-6,
             initialVoltageVolts = 0.0,
-            // Generic illustrative leakage path, not a measured C1 datasheet value.
-            leakageResistanceOhms = 1_000_000.0
+            // Generic teaching parameters, not measured or datasheet-specific values.
+            leakageResistanceOhms = 1_000_000.0,
+            esrOhms = NovalTransientElectricalModel.ILLUSTRATIVE_C1_ESR_OHMS
         )
         val previous = previousCapacitorVoltages["C1"]
             ?: preferences.getFloat("device_transient_c1_voltage_v", 0f).toDouble()
@@ -1653,20 +1705,43 @@ private class Noval3DRenderer(
         )
         val point = result.capacitors["C1"]
         val solvedVoltage = point?.voltageVolts
+        val solvedTerminalVoltage = point?.terminalVoltageVolts
         val solvedCurrent = point?.currentMilliAmps
         val solvedLeakageCurrent = point?.leakageCurrentMilliAmps
+        val solvedSeriesCurrent = point?.seriesBranchCurrentMilliAmps
+        val solvedEsrDrop = point?.esrVoltageDropVolts
+        val solvedEsrPower = point?.esrPowerMilliwatts
         val solvedEnergy = point?.storedEnergyMilliJoules
+
+        val gpioBranchCurrents = (0..39).mapNotNull { pin ->
+            result.resistors["GPIO${pin}_ROUT"]?.currentMilliAmps?.let { pin to it }
+        }
+        val overCurrent = gpioBranchCurrents.firstOrNull {
+            NovalGpioElectricalModel.exceedsWarningCurrent(it.second)
+        }
+        transientGpioOutputMaxCurrentMilliAmps =
+            gpioBranchCurrents.maxOfOrNull { abs(it.second) } ?: 0.0
+        transientGpioOutputFaultPin = overCurrent?.first ?: -1
+        transientGpioOutputStatus = when {
+            overCurrent != null -> "OVERCURRENT"
+            gpioBranchCurrents.isNotEmpty() -> "OK"
+            else -> "IDLE"
+        }
 
         transientCapacitorStatus = when {
             preferences.getBoolean("device_power_fault", false) || result.sourceConflicts.isNotEmpty() ->
                 "POWER_FAULT"
+            overCurrent != null -> "GPIO_OVERCURRENT"
             result.invalidTimeStep -> "INVALID_DT"
             result.invalidCapacitors.isNotEmpty() || result.invalidResistors.isNotEmpty() ->
                 "INVALID"
             point == null -> "INVALID"
-            point.status != "SOLVED" -> point.status
-            solvedVoltage == null || solvedCurrent == null ||
-                solvedLeakageCurrent == null || solvedEnergy == null -> "INVALID"
+            point.status == "BYPASSED" && capacitor.esrOhms == 0.0 -> "BYPASSED"
+            point.status != "SOLVED" && point.status != "BYPASSED" -> point.status
+            solvedVoltage == null || solvedTerminalVoltage == null ||
+                solvedCurrent == null || solvedLeakageCurrent == null ||
+                solvedSeriesCurrent == null || solvedEsrDrop == null ||
+                solvedEsrPower == null || solvedEnergy == null -> "INVALID"
             solvedVoltage < -0.10 -> "REVERSED"
             solvedVoltage > 6.3 + 1e-6 -> "OVER_VOLTAGE"
             solvedCurrent > 0.02 -> "CHARGING"
@@ -1674,11 +1749,16 @@ private class Noval3DRenderer(
             else -> "HOLDING"
         }
 
-        if (point?.status == "SOLVED" && solvedVoltage != null) {
+        if ((point?.status == "SOLVED" || point?.status == "BYPASSED") &&
+            solvedVoltage != null && solvedTerminalVoltage != null) {
             previousCapacitorVoltages["C1"] = solvedVoltage
             transientCapacitorVoltage = solvedVoltage
+            transientCapacitorTerminalVoltage = solvedTerminalVoltage
             transientCapacitorCurrentMilliAmps = solvedCurrent ?: 0.0
             transientCapacitorLeakageCurrentMilliAmps = solvedLeakageCurrent ?: 0.0
+            transientCapacitorSeriesCurrentMilliAmps = solvedSeriesCurrent ?: 0.0
+            transientCapacitorEsrDropVolts = solvedEsrDrop ?: 0.0
+            transientCapacitorEsrPowerMilliwatts = solvedEsrPower ?: 0.0
             transientCapacitorEnergyMilliJoules = solvedEnergy ?: 0.0
         }
         publishTransientCapacitorTelemetry()
@@ -1686,8 +1766,12 @@ private class Noval3DRenderer(
 
     private fun publishTransientCapacitorTelemetry(force: Boolean = false) {
         val voltage = transientCapacitorVoltage
+        val terminalVoltage = transientCapacitorTerminalVoltage
         val current = transientCapacitorCurrentMilliAmps
         val leakageCurrent = transientCapacitorLeakageCurrentMilliAmps
+        val seriesCurrent = transientCapacitorSeriesCurrentMilliAmps
+        val esrDrop = transientCapacitorEsrDropVolts
+        val esrPower = transientCapacitorEsrPowerMilliwatts
         val energy = transientCapacitorEnergyMilliJoules
         val now = SystemClock.elapsedRealtimeNanos()
         if (!force && now - lastTransientTelemetryNanos < 100_000_000L) return
@@ -1695,10 +1779,17 @@ private class Noval3DRenderer(
         preferences.edit()
             .putString("device_transient_c1_status", transientCapacitorStatus)
             .putFloat("device_transient_c1_voltage_v", voltage.toFloat())
+            .putFloat("device_transient_c1_terminal_voltage_v", terminalVoltage.toFloat())
             .putFloat("device_transient_c1_current_ma", current.toFloat())
             .putFloat("device_transient_c1_leakage_ma", leakageCurrent.toFloat())
+            .putFloat("device_transient_c1_branch_current_ma", seriesCurrent.toFloat())
+            .putFloat("device_transient_c1_esr_drop_v", esrDrop.toFloat())
+            .putFloat("device_transient_c1_esr_power_mw", esrPower.toFloat())
             .putFloat("device_transient_c1_energy_mj", energy.toFloat())
             .putFloat("device_transient_c1_capacitance_uf", 100f)
+            .putFloat("device_gpio_output_max_current_ma", transientGpioOutputMaxCurrentMilliAmps.toFloat())
+            .putString("device_gpio_output_status", transientGpioOutputStatus)
+            .putInt("device_gpio_output_fault_pin", transientGpioOutputFaultPin)
             .putInt("device_transient_step_us", lastTransientStepMicros.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             .apply()
     }
