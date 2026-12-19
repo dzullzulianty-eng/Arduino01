@@ -36,11 +36,16 @@ internal data class FirmwareImage(
 
 private data class FirmwareBundle(
     val board: String,
+    val flashSizeBytes: Long,
     val images: List<FirmwareImage>
 )
 
 private object FirmwareBundleReader {
-    private const val MAX_BUNDLE_BYTES = 8 * 1024 * 1024
+    private const val MAX_BUNDLE_BYTES = 16 * 1024 * 1024
+    private const val FLASH_SIZE_MB = 8
+    private const val FLASH_SIZE_BYTES = FLASH_SIZE_MB.toLong() * 1024L * 1024L
+    private const val EXPECTED_FQBN =
+        "esp32:esp32:esp32:FlashSize=8M,PartitionScheme=default_8MB"
     private val expectedOffsets = mapOf(
         "bootloader.bin" to 0x1000L,
         "partitions.bin" to 0x8000L,
@@ -68,7 +73,7 @@ private object FirmwareBundleReader {
                         if (count < 0) break
                         total += count
                         if (total > MAX_BUNDLE_BYTES) {
-                            throw IOException("Paket firmware melebihi batas 8 MB.")
+                            throw IOException("Isi ZIP firmware melebihi batas aman 16 MiB.")
                         }
                         output.write(buffer, 0, count)
                     }
@@ -92,9 +97,27 @@ private object FirmwareBundleReader {
             throw IOException("Paket ini bukan firmware untuk ESP32 klasik.")
         }
         val fqbn = manifest.optString("fqbn")
-        if (fqbn != "esp32:esp32:esp32") {
-            throw IOException("Target board tidak didukung: " + fqbn)
+        if (fqbn != EXPECTED_FQBN) {
+            throw IOException("Target board bukan build ESP32 flash 8 MB: " + fqbn)
         }
+        if (manifest.optInt("flash_size_mb", -1) != FLASH_SIZE_MB) {
+            throw IOException("Manifest tidak menyatakan flash fisik 8 MB.")
+        }
+        if (manifest.optString("partition_scheme") != "default_8MB") {
+            throw IOException("Tabel partisi bukan skema default_8MB.")
+        }
+        val bootloaderHeader = entries["bootloader.bin"]
+            ?: throw IOException("bootloader.bin tidak ditemukan.")
+        if (bootloaderHeader.size < 4 || (bootloaderHeader[0].toInt() and 0xFF) != 0xE9) {
+            throw IOException("Header bootloader ESP32 tidak valid.")
+        }
+        val imageFlashSizeCode = (bootloaderHeader[3].toInt() ushr 4) and 0x0F
+        if (imageFlashSizeCode != 3) {
+            throw IOException("Header bootloader bukan 8 MB (kode ukuran $imageFlashSizeCode). Build ulang dengan FlashSize=8M.")
+        }
+        val partitionBytes = entries["partitions.bin"]
+            ?: throw IOException("partitions.bin tidak ditemukan.")
+        validatePartitionTable(partitionBytes)
 
         val fileList = manifest.optJSONArray("files")
             ?: throw IOException("Daftar file firmware tidak ada.")
@@ -140,7 +163,38 @@ private object FirmwareBundleReader {
         if (seenPaths != expectedOffsets.keys) {
             throw IOException("Paket firmware tidak memiliki seluruh image bootloader/partition/aplikasi.")
         }
-        return FirmwareBundle(fqbn, images.sortedBy { it.offset })
+        return FirmwareBundle(fqbn, FLASH_SIZE_BYTES, images.sortedBy { it.offset })
+    }
+
+    private fun validatePartitionTable(data: ByteArray) {
+        var cursor = 0
+        var partitionCount = 0
+        while (cursor + 32 <= data.size) {
+            val magic = (data[cursor].toInt() and 0xFF) or
+                ((data[cursor + 1].toInt() and 0xFF) shl 8)
+            if (magic == 0xFFFF || magic == 0xEBEB) break
+            if (magic != 0x50AA) {
+                throw IOException("Format tabel partisi ESP32 tidak valid pada offset $cursor.")
+            }
+            val offset = readU32Le(data, cursor + 4)
+            val size = readU32Le(data, cursor + 8)
+            if (size == 0L || offset < 0x10000L || offset + size > FLASH_SIZE_BYTES) {
+                throw IOException("Partisi di luar batas flash 8 MB: offset 0x" +
+                    offset.toString(16) + ", ukuran 0x" + size.toString(16) + ".")
+            }
+            partitionCount++
+            cursor += 32
+        }
+        if (partitionCount == 0) {
+            throw IOException("Tidak ada entri partisi ESP32 yang valid.")
+        }
+    }
+
+    private fun readU32Le(data: ByteArray, offset: Int): Long {
+        return (data[offset].toLong() and 0xFF) or
+            ((data[offset + 1].toLong() and 0xFF) shl 8) or
+            ((data[offset + 2].toLong() and 0xFF) shl 16) or
+            ((data[offset + 3].toLong() and 0xFF) shl 24)
     }
 
     private fun sha256(data: ByteArray): String {
@@ -196,7 +250,7 @@ class Esp32FirmwareActivity : Activity() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(42)))
 
         val explanation = TextView(this).apply {
-            text = "BUILD FISIK: gunakan ZIP hasil Arduino ESP32 build. Pilih paket, sambungkan ESP32 melalui kabel OTG + USB-UART, lalu FLASH. Mode ini memprogram chip melalui bootloader serial ESP32."
+            text = "BUILD FISIK: gunakan ZIP Arduino-ESP32 khusus flash 8 MB. Chip harus benar-benar memiliki SPI flash 8 MB (bukan PSRAM 8 MB). Sambungkan melalui OTG + USB-UART, pilih paket, lalu FLASH."
             textSize = 10f
             setTextColor(android.graphics.Color.rgb(238, 196, 105))
             setPadding(dp(9), dp(7), dp(9), dp(7))
@@ -267,7 +321,7 @@ class Esp32FirmwareActivity : Activity() {
         try {
             bundle = FirmwareBundleReader.read(this, uri)
             val selected = bundle!!
-            status.text = "Paket siap • " + selected.images.size + " bagian • " + selected.board
+            status.text = "Paket siap • 8 MB Flash • " + selected.images.size + " bagian • " + selected.board
             appendLog("Paket firmware tervalidasi:")
             selected.images.forEach {
                 appendLog(it.name + " @ 0x" + it.offset.toString(16) + " • " + it.bytes.size + " byte")
@@ -350,7 +404,10 @@ class Esp32FirmwareActivity : Activity() {
         appendLog("Memulai proses flash ESP32.")
         executor.execute {
             try {
-                Esp32RomFlasher(activePort) { line -> appendLog(line) }.flash(activeBundle.images)
+                Esp32RomFlasher(activePort) { line -> appendLog(line) }.flash(
+                    activeBundle.images,
+                    activeBundle.flashSizeBytes
+                )
                 runOnUiThread {
                     status.text = "FLASH SELESAI • semua bagian dikirim dan checksum flash diperiksa."
                     appendLog("Selesai. ESP32 akan restart.")
