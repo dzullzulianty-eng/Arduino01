@@ -309,3 +309,15 @@ Every push to `main` triggers the **Build NOVAL Android APK** GitHub Actions wor
 4. Extract the ZIP on Android and install the APK. Android may ask permission to install from that source.
 
 Repository: https://github.com/dzullzulianty-eng/Arduino01
+
+
+## v2.7.0 — Papan tutorial siap pakai
+
+Di **MEJA 3D**, tekan **PAPAN TUTORIAL** lalu pilih **PASANG PAPAN** untuk memuat rangkaian robot penghindar halangan secara otomatis. Komponen dan kabel virtual yang dipasang:
+
+- ESP32 DevKit, HC-SR04, OLED SSD1306, buzzer aktif, servo SG90, dan modul suplai eksternal 5 V.
+- Resistor pembagi ECHO R1 1 kΩ dan R2 1.5 kΩ, dengan jalur ECHO ke GPIO34.
+- Semua kabel sinyal, I²C, daya, dan ground pada template sudah terhubung; pemeriksaan rangkaian dijalankan setelah pemasangan.
+- Sketch pemula dimuat ke editor secara otomatis. Buka **KODE**, tekan **BUILD**, kemudian **RUN**. Ubah ambang jarak 20 cm untuk mencoba perubahan perilaku robot.
+
+**Catatan:** template ini menjalankan subset Arduino dan helper virtual NOVAL (servoWrite, tone, oledPrint) di simulator Android. Ini bukan compiler penuh Arduino C++. Untuk mengunggah ke ESP32 fisik, gunakan sketch Arduino C++ dengan library hardware yang sesuai pada folder examples/ESP32_NOVAL_ObstacleDemo/, build firmware, lalu flash melalui USB OTG. Jangan menganggap jalur virtual sebagai verifikasi keselamatan rangkaian fisik.
