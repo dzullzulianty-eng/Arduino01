@@ -2155,6 +2155,22 @@ private class Noval3DRenderer(
             }
         }
 
+        // Breadboard silkscreen: numbered columns, split-bank row letters, and rail polarity.
+        for (rowIndex in holeRows.indices) {
+            m.text(rowNames[rowIndex], -2.88f, 0.270f, holeRows[rowIndex],
+                0.095f, Color.rgb(79, 92, 88), 1)
+        }
+        for (col in 0..14) {
+            m.text((col + 1).toString(), holeStartX + col * columnStep, 0.270f, -1.56f,
+                0.075f, Color.rgb(83, 94, 90), 2)
+        }
+        for (i in railZ.indices) {
+            val positive = i % 2 == 0
+            val railColor = if (positive) Color.rgb(198, 62, 61) else Color.rgb(57, 113, 162)
+            m.text(if (positive) "+" else "-", 2.91f, 0.270f, railZ[i],
+                0.12f, railColor, 1)
+        }
+
         // Parts tray: each cell has clearance so the models are not stacked.
         m.box(5.7f, 0.045f, 0f, 4.25f, 0.10f, 7.85f, Color.rgb(67, 79, 93))
         m.box(5.7f, 0.101f, 0f, 4.13f, 0.018f, 7.72f, Color.rgb(42, 55, 70))
@@ -2189,14 +2205,55 @@ private class Noval3DRenderer(
         m.box(x, 0.311f, z - 0.04f, 1.12f, 0.018f, 0.84f, Color.rgb(111, 124, 128))
         m.box(x, 0.324f, z - 0.04f, 0.92f, 0.008f, 0.60f, Color.rgb(133, 143, 144))
 
-        // Thirty header pins, fifteen on each side
+        // Pin-bank labels match the 30-pin DevKit V1 pin order used by the 2D reference.
+        val leftSilkscreenPins = listOf("EN", "39", "36", "34", "35", "32", "33",
+            "25", "26", "27", "14", "12", "13", "GND", "5V")
+        val rightSilkscreenPins = listOf("23", "22", "TX0", "RX0", "21", "19", "18",
+            "5", "17", "16", "4", "2", "15", "GND", "3V3")
+
+        // Thirty plated header pads, black solder-mask sockets, and gold pin barrels.
         for (i in 0..14) {
             val px = x - 2.24f + i * columnStep
             for (side in listOf(-0.57f, 0.57f)) {
+                m.cylinder(px, 0.194f, z + side, 0.067f, 0.014f, 14, Color.rgb(173, 132, 76))
+                m.cylinder(px, 0.207f, z + side, 0.030f, 0.004f, 12, Color.rgb(25, 35, 32))
                 m.box(px, 0.205f, z + side, 0.075f, 0.06f, 0.075f, Color.rgb(32, 39, 43))
                 m.cylinder(px, 0.245f, z + side, 0.026f, 0.16f, 7, Color.rgb(204, 174, 105))
             }
+            m.text(leftSilkscreenPins[i], px, 0.207f, z - 0.685f, 0.068f,
+                Color.rgb(226, 235, 218), 4)
+            m.text(rightSilkscreenPins[i], px, 0.207f, z + 0.685f, 0.068f,
+                Color.rgb(226, 235, 218), 4)
         }
+
+        // PCB-mounted USB-UART bridge, 3.3 V regulator, passives, and silkscreen.
+        m.box(x - 1.42f, 0.218f, z - 0.02f, 0.48f, 0.045f, 0.34f, Color.rgb(35, 42, 44))
+        for (pin in -1..1) {
+            val pz = z - 0.02f + pin * 0.10f
+            m.box(x - 1.68f, 0.214f, pz, 0.075f, 0.018f, 0.045f, Color.rgb(191, 177, 139))
+            m.box(x - 1.16f, 0.214f, pz, 0.075f, 0.018f, 0.045f, Color.rgb(191, 177, 139))
+        }
+        m.text("USB UART", x - 1.42f, 0.242f, z - 0.02f, 0.062f,
+            Color.rgb(226, 232, 218), 9)
+
+        m.box(x + 1.35f, 0.218f, z - 0.05f, 0.36f, 0.045f, 0.30f, Color.rgb(39, 46, 48))
+        for (pin in -1..1) {
+            val px = x + 1.35f + pin * 0.105f
+            m.box(px, 0.214f, z - 0.245f, 0.045f, 0.018f, 0.075f, Color.rgb(191, 177, 139))
+            m.box(px, 0.214f, z + 0.145f, 0.045f, 0.018f, 0.075f, Color.rgb(191, 177, 139))
+        }
+        m.text("3V3 REG", x + 1.35f, 0.242f, z - 0.05f, 0.052f,
+            Color.rgb(226, 232, 218), 8)
+        m.text("DEVKIT V1", x + 1.62f, 0.207f, z - 0.43f, 0.062f,
+            Color.rgb(226, 235, 218), 10)
+
+        // Metal shield seam and module marking.
+        m.rod(x - 0.55f, 0.331f, z - 0.49f, x + 0.55f, 0.331f, z - 0.49f,
+            0.008f, Color.rgb(83, 94, 96), 8)
+        m.rod(x - 0.55f, 0.331f, z + 0.41f, x + 0.55f, 0.331f, z + 0.41f,
+            0.008f, Color.rgb(83, 94, 96), 8)
+        m.text("ESP-WROOM-32", x, 0.332f, z - 0.04f, 0.085f,
+            Color.rgb(230, 234, 226), 14)
 
         // USB connector, reset / boot switches and status LED
         m.box(x + 2.12f, 0.17f, z + 0.75f, 0.62f, 0.22f, 0.18f, Color.rgb(174, 184, 187))
@@ -2231,6 +2288,8 @@ private class Noval3DRenderer(
                             if (simulationRunning) Color.rgb(19, 156, 166) else Color.rgb(21, 122, 133))
                         m.box(x, bodyY + 0.205f, z - 0.02f, width * 0.56f, 0.006f, 0.035f,
                             if (simulationRunning) Color.rgb(111, 255, 235) else Color.rgb(78, 225, 216))
+                        m.text("SSD1306", x, bodyY + 0.057f, z + depth * 0.36f,
+                            0.072f, Color.rgb(222, 235, 225), 8)
                         if (simulationRunning && preferences.getBoolean("device_oled_connected", false)) {
                             val screenWidth = width * 0.65f
                             val screenDepth = depth * 0.56f
@@ -2263,17 +2322,30 @@ private class Noval3DRenderer(
                             m.cylinder(x + side, bodyY + 0.265f, z - 0.12f, 0.22f, 0.018f, 24, Color.rgb(35, 45, 53))
                         }
                         m.box(x, bodyY + 0.11f, z + 0.52f, 0.78f, 0.08f, 0.22f, Color.rgb(24, 41, 54))
+                        m.text("HC-SR04", x, bodyY + 0.154f, z + 0.52f,
+                            0.082f, Color.rgb(224, 234, 228), 8)
                     }
                     PartKind.BUZZER -> {
                         m.cylinder(x, bodyY + 0.10f, z, min(width, depth) * 0.34f, 0.28f, 22, Color.rgb(31, 37, 40))
                         m.cylinder(x, bodyY + 0.245f, z, min(width, depth) * 0.26f, 0.018f, 22, Color.rgb(13, 20, 24))
+                        // Recess-like dark acoustic vents on the buzzer cap.
+                        for (ventX in listOf(-0.09f, 0f, 0.09f)) {
+                            for (ventZ in listOf(-0.07f, 0.07f)) {
+                                m.cylinder(x + ventX, bodyY + 0.265f, z + ventZ,
+                                    0.018f, 0.004f, 8, Color.rgb(4, 8, 10))
+                            }
+                        }
                         m.cylinder(x + width * 0.34f, bodyY + 0.09f, z - depth * 0.31f, 0.045f, 0.07f, 10,
                             if (buzzerActive) Color.rgb(255, 74, 63) else Color.rgb(210, 59, 53))
+                        m.text("ACTIVE", x, bodyY + 0.057f, z + depth * 0.35f,
+                            0.068f, Color.rgb(222, 235, 225), 7)
                     }
                     PartKind.POWER -> {
                         m.box(x - width * 0.31f, bodyY + 0.13f, z, 0.22f, 0.22f, depth * 0.72f, Color.rgb(207, 165, 78))
                         m.box(x + width * 0.31f, bodyY + 0.13f, z, 0.22f, 0.22f, depth * 0.72f, Color.rgb(33, 43, 49))
                         m.box(x, bodyY + 0.10f, z - depth * 0.23f, 0.28f, 0.18f, 0.24f, Color.rgb(163, 176, 180))
+                        m.text("5V REG", x, bodyY + 0.057f, z + depth * 0.34f,
+                            0.068f, Color.rgb(222, 235, 225), 7)
                     }
                     else -> Unit
                 }
@@ -2284,6 +2356,7 @@ private class Noval3DRenderer(
                 m.box(x - width * 0.42f, bodyY - 0.02f, z, width * 0.22f, 0.08f, depth * 0.62f, Color.rgb(43, 106, 170))
                 m.box(x + width * 0.42f, bodyY - 0.02f, z, width * 0.22f, 0.08f, depth * 0.62f, Color.rgb(43, 106, 170))
                 m.cylinder(x, bodyY + 0.34f, z, 0.24f, 0.06f, 18, Color.rgb(228, 231, 220))
+                m.cylinder(x, bodyY + 0.395f, z, 0.045f, 0.014f, 12, Color.rgb(181, 184, 173))
                 val servoRad = Math.toRadians(servoPositionDegrees)
                 val hornX = cos(servoRad).toFloat() * 0.39f
                 val hornZ = sin(servoRad).toFloat() * 0.39f
@@ -2295,6 +2368,8 @@ private class Noval3DRenderer(
                 m.rod(x - 0.38f, surface + 0.02f, z + 0.45f, x - 0.38f, surface + 0.06f, z + 0.85f, 0.035f, Color.rgb(112, 74, 49))
                 m.rod(x, surface + 0.02f, z + 0.45f, x, surface + 0.06f, z + 0.85f, 0.035f, Color.rgb(205, 52, 49))
                 m.rod(x + 0.38f, surface + 0.02f, z + 0.45f, x + 0.38f, surface + 0.06f, z + 0.85f, 0.035f, Color.rgb(222, 135, 49))
+                m.text("SG90", x, bodyY + 0.314f, z - 0.25f, 0.065f,
+                    Color.rgb(233, 239, 246), 4)
             }
             PartKind.LED -> {
                 addTwoLeads(m, x, z, surface, columnStep)
@@ -2327,6 +2402,8 @@ private class Noval3DRenderer(
                     if (buttonPressed) Color.rgb(111, 132, 142) else Color.rgb(176, 184, 186))
                 m.box(x, surface + (if (buttonPressed) 0.30f else 0.335f), z, 0.38f, 0.10f, 0.38f, Color.rgb(35, 42, 47))
                 m.box(x, surface + (if (buttonPressed) 0.35f else 0.39f), z, 0.25f, 0.04f, 0.25f, Color.rgb(51, 59, 63))
+                m.cylinder(x, surface + (if (buttonPressed) 0.37f else 0.405f), z,
+                    0.105f, 0.018f, 16, Color.rgb(65, 77, 83))
             }
             PartKind.CAPACITOR -> {
                 // Generic 100 µF polarized electrolytic capacitor (6.3 V model rating).
@@ -2456,7 +2533,82 @@ private class SceneMeshBuilder {
     private var originX = 0f
     private var originZ = 0f
     private var rotation = 0
+
+    private val glyphRows = mapOf(
+        'A' to intArrayOf(2, 5, 7, 5, 5), 'B' to intArrayOf(6, 5, 6, 5, 6),
+        'C' to intArrayOf(3, 4, 4, 4, 3), 'D' to intArrayOf(6, 5, 5, 5, 6),
+        'E' to intArrayOf(7, 4, 6, 4, 7), 'F' to intArrayOf(7, 4, 6, 4, 4),
+        'G' to intArrayOf(3, 4, 5, 5, 3), 'H' to intArrayOf(5, 5, 7, 5, 5),
+        'I' to intArrayOf(7, 2, 2, 2, 7), 'J' to intArrayOf(1, 1, 1, 5, 2),
+        'K' to intArrayOf(5, 5, 6, 5, 5), 'L' to intArrayOf(4, 4, 4, 4, 7),
+        'M' to intArrayOf(5, 7, 7, 5, 5), 'N' to intArrayOf(5, 7, 7, 7, 5),
+        'O' to intArrayOf(2, 5, 5, 5, 2), 'P' to intArrayOf(6, 5, 6, 4, 4),
+        'Q' to intArrayOf(2, 5, 5, 7, 3), 'R' to intArrayOf(6, 5, 6, 5, 5),
+        'S' to intArrayOf(3, 4, 2, 1, 6), 'T' to intArrayOf(7, 2, 2, 2, 2),
+        'U' to intArrayOf(5, 5, 5, 5, 7), 'V' to intArrayOf(5, 5, 5, 5, 2),
+        'W' to intArrayOf(5, 5, 7, 7, 5), 'X' to intArrayOf(5, 5, 2, 5, 5),
+        'Y' to intArrayOf(5, 5, 2, 2, 2), 'Z' to intArrayOf(7, 1, 2, 4, 7),
+        '0' to intArrayOf(7, 5, 5, 5, 7), '1' to intArrayOf(2, 6, 2, 2, 7),
+        '2' to intArrayOf(6, 1, 2, 4, 7), '3' to intArrayOf(6, 1, 2, 1, 6),
+        '4' to intArrayOf(5, 5, 7, 1, 1), '5' to intArrayOf(7, 4, 6, 1, 6),
+        '6' to intArrayOf(3, 4, 6, 5, 2), '7' to intArrayOf(7, 1, 2, 2, 2),
+        '8' to intArrayOf(2, 5, 2, 5, 2), '9' to intArrayOf(2, 5, 3, 1, 6),
+        '+' to intArrayOf(0, 2, 7, 2, 0), '-' to intArrayOf(0, 0, 7, 0, 0),
+        '/' to intArrayOf(1, 1, 2, 4, 4), '.' to intArrayOf(0, 0, 0, 0, 2),
+        ':' to intArrayOf(0, 2, 0, 2, 0), '_' to intArrayOf(0, 0, 0, 0, 7),
+        ' ' to intArrayOf(0, 0, 0, 0, 0), '?' to intArrayOf(6, 1, 2, 0, 2)
+    )
+
     fun toFloatArray(): FloatArray = vertices.toFloatArray()
+
+    /**
+     * Draws a tiny 3x5 vector-mesh font directly onto the X/Z surface plane.
+     * It is used for etched-looking silkscreen labels without external textures.
+     */
+    fun text(
+        value: String,
+        centerX: Float,
+        y: Float,
+        centerZ: Float,
+        glyphHeight: Float,
+        color: Int,
+        maxChars: Int = 16
+    ) {
+        val content = value.uppercase().take(maxChars)
+        if (content.isEmpty() || glyphHeight <= 0f) return
+        val cellDepth = glyphHeight / 5f
+        val cellWidth = cellDepth * 0.72f
+        val charGap = cellWidth * 0.42f
+        val charAdvance = cellWidth * 3f + charGap
+        val totalWidth = content.length * charAdvance - charGap
+        var cursorX = centerX - totalWidth / 2f
+
+        for (character in content) {
+            val rows = glyphRows[character] ?: glyphRows['?']!!
+            for (row in rows.indices) {
+                for (column in 0..2) {
+                    if ((rows[row] and (1 shl (2 - column))) == 0) continue
+                    val x0 = cursorX + column * cellWidth
+                    val x1 = x0 + cellWidth * 0.82f
+                    val z0 = centerZ - glyphHeight / 2f + row * cellDepth
+                    val z1 = z0 + cellDepth * 0.82f
+                    val p0 = transformPoint(x0, z0)
+                    val p1 = transformPoint(x1, z0)
+                    val p2 = transformPoint(x1, z1)
+                    val p3 = transformPoint(x0, z1)
+                    quad(
+                        v(p0.first, y, p0.second),
+                        v(p1.first, y, p1.second),
+                        v(p2.first, y, p2.second),
+                        v(p3.first, y, p3.second),
+                        0f, 1f, 0f, color
+                    )
+                }
+            }
+            cursorX += charAdvance
+        }
+    }
+
     fun beginTransform(x: Float, z: Float, degrees: Int) {
         transformActive = true
         originX = x
