@@ -579,8 +579,8 @@ def audit_android_and_docs() -> None:
                   "device_gpio_output_max_current_ma", "device_gpio_output_status",
                   "device_transient_c1_energy_mj"):
         require(field in scene3d, f"Transient capacitor telemetry missing: {field}")
-    require("RC C1:" in live_monitor and "CHARGING" in live_monitor
-            and "DISCHARGING" in live_monitor and "Ileak" in live_monitor
+    require("RC C1:" in live_monitor and "C1 CHG" in live_monitor
+            and "C1 DIS" in live_monitor and " Il" in live_monitor
             and "GPIO Imax" in live_monitor and "ESR" in live_monitor
             and "REVERSED" in live_monitor,
             "Live monitor must expose RC capacitor state and safety diagnostics")
