@@ -178,7 +178,7 @@ private object FirmwareBundleReader {
             }
             val offset = readU32Le(data, cursor + 4)
             val size = readU32Le(data, cursor + 8)
-            if (size == 0L || offset < 0x10000L || offset + size > FLASH_SIZE_BYTES) {
+            if (size == 0L || offset < 0x8000L || offset + size > FLASH_SIZE_BYTES) {
                 throw IOException("Partisi di luar batas flash 8 MB: offset 0x" +
                     offset.toString(16) + ", ukuran 0x" + size.toString(16) + ".")
             }
