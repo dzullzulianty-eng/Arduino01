@@ -43,7 +43,7 @@ def validate_partition_table(path: Path) -> None:
             break
         if magic != 0x50AA:
             raise SystemExit(f"Invalid ESP32 partition table at byte {cursor}.")
-        label = data[cursor + 12:cursor + 28].split(b"\\0", 1)[0].decode(
+        label = data[cursor + 12:cursor + 28].split(b"\0", 1)[0].decode(
             "ascii", errors="strict"
         )
         offset = int.from_bytes(data[cursor + 4:cursor + 8], "little")
