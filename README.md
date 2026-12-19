@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.7.0
+## Current development stage: 2.8.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
@@ -10,7 +10,7 @@ NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-b
 - Procedural 3x5 vector silkscreen on the breadboard and ESP32 board: row/column references, rail polarity, header pin labels, plated-pad details, and module identification markings.
 - Camera-relative diffuse/specular lighting, subtle rim highlights, and added workbench trim/fastener geometry improve depth cues while keeping the renderer compatible with OpenGL ES 2.0 devices.
 - Interactive 3D jumper wires, continuity checks, persistent assembly state, and responsive virtual component behavior.
-- Native NOVAL Sketch IDE with an Arduino-subset virtual GPIO runtime on a dedicated worker thread, monotonic `millis()`/`micros()` clock, Serial Monitor, GPIO/PWM state, temperature-aware HC-SR04 echo timing (2–400 cm), ADC input, piecewise-linear LED/NPN current and power models, circuit-aware 3D component responses, `.ino` export, and USB-OTG ESP32 firmware flashing.
+- Native NOVAL Sketch IDE accepts normal Arduino C++ source. FULL C++ MCU opens the Wokwi ESP32 firmware simulator; EKSPOR PROYEK ZIP packages sketch, circuit diagram, library list, and custom chip files. The Kotlin GPIO engine remains a clearly labelled fast-preview subset, not a full C++ compiler.
 - 2D module artwork: SSD1306 OLED, HC-SR04 ultrasonic sensor, SG90 micro servo, three-pin active buzzer module, regulated 5 V supply, 5 mm LED, 2N2222 NPN transistor, four-pin tactile pushbutton, and a polarized 100 µF C1 electrolytic capacitor.
 - A tappable mini breadboard model with 15 numbered columns, rows A–E and F–J, upper and lower power rails, and individually selectable holes.
 - Internal breadboard electrical groups: A–E holes within one numbered column are connected; F–J holes in the same column are connected separately; the center trench isolates the two banks.
@@ -318,6 +318,21 @@ Di **MEJA 3D**, tekan **PAPAN TUTORIAL** lalu pilih **PASANG PAPAN** untuk memua
 - ESP32 DevKit, HC-SR04, OLED SSD1306, buzzer aktif, servo SG90, dan modul suplai eksternal 5 V.
 - Resistor pembagi ECHO R1 1 kΩ dan R2 1.5 kΩ, dengan jalur ECHO ke GPIO34.
 - Semua kabel sinyal, I²C, daya, dan ground pada template sudah terhubung; pemeriksaan rangkaian dijalankan setelah pemasangan.
-- Sketch pemula dimuat ke editor secara otomatis. Buka **KODE**, tekan **BUILD**, kemudian **RUN**. Ubah ambang jarak 20 cm untuk mencoba perubahan perilaku robot.
+- Sketch pemula dimuat ke editor secara otomatis. Buka **KODE**. Untuk C++ penuh pilih **FULL C++ MCU** atau **EKSPOR PROYEK ZIP**; BUILD/RUN PREVIEW hanya untuk latihan subset.
 
-**Catatan:** template ini menjalankan subset Arduino dan helper virtual NOVAL (servoWrite, tone, oledPrint) di simulator Android. Ini bukan compiler penuh Arduino C++. Untuk mengunggah ke ESP32 fisik, gunakan sketch Arduino C++ dengan library hardware yang sesuai pada folder examples/ESP32_NOVAL_ObstacleDemo/, build firmware, lalu flash melalui USB OTG. Jangan menganggap jalur virtual sebagai verifikasi keselamatan rangkaian fisik.
+**Catatan:** sketch tutorial sekarang memakai Arduino C++ normal dan library ESP32Servo serta Adafruit SSD1306. FULL C++ MCU menjalankannya pada MCU virtual Wokwi. BUILD/RUN PREVIEW di APK tetap memakai interpreter Kotlin terbatas. Untuk perangkat fisik, pilih sumber firmware yang cocok dengan komponen nyata, build melalui GitHub Actions, lalu flash melalui USB OTG. Jangan menganggap simulasi sebagai verifikasi keselamatan rangkaian fisik.
+
+
+## v2.8.0 — Arduino C++ penuh dan proyek Wokwi portabel
+
+NOVAL memisahkan dua cara menjalankan kode:
+
+- **FULL C++ MCU** menyalin seluruh source dari KODE 1 + KODE 2 dan membuka proyek MCU ESP32 Wokwi. Source Arduino C++ dikompilasi sebagai firmware untuk virtual ESP32, bukan ditafsirkan oleh parser Kotlin.
+- **EKSPOR PROYEK ZIP** membuat paket Wokwi berisi sketch.ino, diagram.json, libraries.txt, noval-npn.chip.json, noval-npn.chip.c, dan petunjuk. Ekstrak semua file ke satu proyek ESP32 Wokwi.
+- **BUILD PREVIEW / RUN PREVIEW** tersedia untuk pemeriksaan cepat GPIO dan komponen NOVAL. Mode ini hanya mendukung subset bahasa/API dan tidak dapat menggantikan compiler C++.
+- GitHub Actions **Build ESP32 firmware** juga mengompilasi sketch Wokwi menggunakan Arduino CLI dan Arduino-ESP32 Core sebelum mengompilasi contoh firmware fisik. Source tutorial diperiksa oleh compiler ESP32 yang sebenarnya di CI.
+- Untuk firmware fisik, unggah source ke folder proyek di repositori, jalankan workflow **Build ESP32 firmware**, lalu gunakan artifact firmware pada menu **FLASH ESP32**. Flasher bawaan tetap ditargetkan pada ESP32 klasik/WROOM-32.
+
+### Batas dukungan
+
+Tidak ada simulator yang dapat menjanjikan semua library, semua varian board, semua peripheral, dan seluruh perilaku rangkaian tanpa batas. Mode Wokwi menjalankan firmware Arduino yang dikompilasi pada virtual MCU, tetapi hanya dapat mensimulasikan hardware/peripheral yang didukung. Kode yang membutuhkan komponen khusus yang belum dimodelkan tetap dapat memerlukan custom chip atau pengujian pada board asli. Hasil simulasi tidak menggantikan uji listrik dan keselamatan pada hardware nyata.
