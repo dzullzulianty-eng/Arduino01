@@ -18,14 +18,26 @@ internal class Esp32RomFlasher(
 ) {
     private val blockSize = 0x4000
 
-    fun flash(images: List<FirmwareImage>) {
+    fun flash(images: List<FirmwareImage>, flashSizeBytes: Long) {
         require(images.isNotEmpty()) { "Paket firmware kosong." }
+        require(flashSizeBytes == 8L * 1024L * 1024L) {
+            "Flasher NOVAL saat ini dikonfigurasi untuk ESP32 dengan flash 8 MB."
+        }
         resetToBootloader()
         log("Sinkronisasi bootloader ROM ESP32...")
         synchronize()
         log("ROM bootloader merespons.")
         command(CMD_SPI_ATTACH, ByteArray(8))
         log("SPI flash terhubung.")
+        val flashParameters =
+            uint32(0) +
+            uint32(flashSizeBytes) +
+            uint32(64 * 1024) +
+            uint32(4 * 1024) +
+            uint32(256) +
+            uint32(0xFFFF)
+        command(CMD_SPI_SET_PARAMS, flashParameters)
+        log("Parameter ROM-loader disetel untuk flash 8 MB.")
 
         for (image in images.sortedBy { it.offset }) {
             flashImage(image)
@@ -270,6 +282,7 @@ internal class Esp32RomFlasher(
         private const val CMD_FLASH_DATA = 0x03
         private const val CMD_FLASH_END = 0x04
         private const val CMD_SYNC = 0x08
+        private const val CMD_SPI_SET_PARAMS = 0x0B
         private const val CMD_SPI_ATTACH = 0x0D
         private const val CMD_SPI_FLASH_MD5 = 0x13
     }
