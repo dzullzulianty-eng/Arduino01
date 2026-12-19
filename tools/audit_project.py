@@ -193,8 +193,8 @@ def audit_android_and_docs() -> None:
         for name in ("diagram.json", "libraries.txt", "noval-npn.chip.json", "noval-npn.chip.c")
     }
 
-    require('versionCode = 34' in gradle and 'versionName = "2.8.0"' in gradle,
-            "Android project version should be 2.8.0")
+    require('versionCode = 35' in gradle and 'versionName = "2.9.0"' in gradle,
+            "Android project version should be 2.9.0")
     require('"EN", "GPIO39", "GPIO36"' in app,
             "ESP32 DevKit left header order should place GPIO39 before GPIO36")
     require('"esp-GPIO26", "sonar-trig"' in app,
@@ -247,8 +247,18 @@ def audit_android_and_docs() -> None:
             "ESP32 ROM response status and 32-byte MD5 data parsing are incorrect")
     require("val eraseSize = image.bytes.size" in firmware_flasher,
             "ESP32 ROM flash erase size must not overlap the next 16 KiB image block")
-    require("arduino-cli compile" in firmware_workflow and "esp32:esp32:esp32" in firmware_workflow,
-            "Real Arduino ESP32 compile workflow is missing")
+    require("CMD_SPI_SET_PARAMS" in firmware_flasher
+            and "flashSizeBytes" in firmware_flasher
+            and "uint32(64 * 1024)" in firmware_flasher,
+            "ESP32 ROM flasher must configure the 8 MB SPI flash geometry")
+    require("FLASH_SIZE_MB = 8" in firmware_ui
+            and "imageFlashSizeCode != 3" in firmware_ui
+            and "validatePartitionTable" in firmware_ui
+            and "default_8MB" in firmware_ui,
+            "Android must reject non-8MB bootloaders or out-of-range partitions")
+    require("arduino-cli compile" in firmware_workflow
+            and "FlashSize=8M,PartitionScheme=default_8MB" in firmware_workflow,
+            "Real Arduino ESP32 compile workflow must target 8 MB flash and its partition scheme")
     require("pull_request:" in firmware_workflow
             and "branches: [\"main\"]" in firmware_workflow,
             "Real ESP32 firmware build must run on pull requests before merge")
@@ -259,6 +269,12 @@ def audit_android_and_docs() -> None:
             "Android compile checks must run for pull requests too")
     require("bootloader.bin" in firmware_packager and "partitions.bin" in firmware_packager,
             "Multi-image ESP32 firmware bundler is missing")
+    require("FLASH_SIZE_BYTES = 8 * 1024 * 1024" in firmware_packager
+            and "validate_bootloader_flash_header" in firmware_packager
+            and "validate_partition_table" in firmware_packager
+            and '"flash_size_mb": args.flash_size_mb' in firmware_packager
+            and '"partition_scheme": args.partition_scheme' in firmware_packager,
+            "Firmware packaging must validate and declare the 8 MB image/partition profile")
     require('.Noval3DActivity' in manifest and 'android:glEsVersion="0x00020000"' in manifest,
             "Native OpenGL ES 2.0 3D activity must be declared in the manifest")
     require('android:screenOrientation="landscape"' in manifest,
@@ -643,7 +659,9 @@ def audit_android_and_docs() -> None:
     for label in ("HC-SR04", "Servo SG90", "Transistor 2N2222", "Tombol 4 kaki",
                   "OLED SSD1306", "Kapasitor C1"):
         require(label in scene3d, f"3D component model missing: {label}")
-    require("Current development stage: 2.8.0" in readme
+    require("Current development stage: 2.9.0" in readme
+            and "FlashSize=8M" in readme and "default_8MB" in readme
+            and "SPI flash fisik 8 MB" in readme
             and "Silkscreen PCB dan detail komponen 3D" in readme
             and "glyph vektor 3×5" in readme
             and "Interaksi sentuh dan visualisasi meja kerja 3D" in readme
