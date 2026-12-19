@@ -35,7 +35,7 @@ class ArduinoSketchActivity : Activity() {
         override fun run() {
             if (!::console.isInitialized) return
             val output = prefs.getString("sketch_console", "") ?: ""
-            console.text = if (output.isBlank()) "Serial Monitor siap. Tekan BUILD lalu RUN." else output
+            console.text = if (output.isBlank()) "Serial Monitor pratinjau siap. Untuk Arduino C++ penuh gunakan FULL C++ MCU." else output
             if (::lcdPreview.isInitialized) lcdPreview.refresh()
             if (::liveMonitor.isInitialized) liveMonitor.text = NovalLiveMonitor.render(prefs)
             if (::status.isInitialized) {
@@ -44,7 +44,7 @@ class ArduinoSketchActivity : Activity() {
                     runtimeStatus.startsWith("ERROR") -> runtimeStatus
                     runtimeStatus.startsWith("STARTING") -> runtimeStatus
                     SketchRuntimeSession.isRunning() ->
-                        "RUNNING • Virtual GPIO engine • setup()/loop() aktif"
+                        "RUNNING • Kotlin GPIO preview (subset) • setup()/loop() aktif"
                     runtimeStatus.startsWith("STOPPED") &&
                         (status.text.toString().startsWith("RUNNING") ||
                             status.text.toString().startsWith("SKETCH DIJADWALKAN")) -> runtimeStatus
@@ -83,7 +83,7 @@ class ArduinoSketchActivity : Activity() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(43)))
 
         val notice = TextView(this).apply {
-            text = "SIMULASI GPIO • kode mengendalikan pin dan komponen pada rangkaian 3D. Ini virtual hardware model, bukan emulator binary Xtensa."
+            text = "ARDUINO C++ • FULL C++ MCU menjalankan firmware Arduino pada MCU ESP32 virtual. BUILD/RUN PREVIEW di APK hanya subset latihan."
             setTextColor(Color.rgb(244, 195, 91))
             textSize = 10f
             setPadding(dp(10), dp(5), dp(10), dp(5))
@@ -133,14 +133,14 @@ class ArduinoSketchActivity : Activity() {
             loadExample(LCD_ANIMATION_MAIN, LCD_SAMPLE_BITMAP,
                 "Demo animasi dimuat. Posisi bitmap bergerak berdasarkan millis().")
         }, lp())
-        actionRow.addView(makeButton("BUILD") {
+        actionRow.addView(makeButton("BUILD PREVIEW") {
             saveSource()
             val result = SketchRuntimeSession.build(combinedSource())
             status.text = result.message
             if (!result.success) appendConsole("BUILD ERROR: " + result.message)
             else appendConsole(result.message + " (bukan file firmware ESP32)")
         }, lp())
-        runButton = makeButton("RUN") {
+        runButton = makeButton("RUN PREVIEW") {
             saveSource()
             val result = SketchRuntimeSession.start(
                 this,
@@ -153,39 +153,48 @@ class ArduinoSketchActivity : Activity() {
             else appendConsole(result.message)
         }
         actionRow.addView(runButton, lp())
-        actionRow.addView(makeButton("STOP") {
+        actionRow.addView(makeButton("STOP PREVIEW") {
             SketchRuntimeSession.stop()
             status.text = "Sketch dihentikan."
             appendConsole("STOP: loop() dihentikan.")
         }, lp())
-        actionRow.addView(makeButton("WOKWI MCU") {
+        actionRow.addView(makeButton("FULL C++ MCU") {
             saveSource()
+            SketchRuntimeSession.stop()
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("NOVAL_Sketch.ino", combinedSource()))
-            status.text = "Kode disalin. Wokwi ESP32 dibuka; tempel kode di sketch.ino untuk compile dan simulasi MCU."
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wokwi.com/projects/new/esp32")))
-            } catch (_: Exception) {
-                status.text = "Kode disalin, tetapi browser tidak dapat dibuka."
-            }
+            clipboard.setPrimaryClip(ClipData.newPlainText("sketch.ino", combinedSource()))
+            AlertDialog.Builder(this)
+                .setTitle("SIMULASI ARDUINO C++ PENUH")
+                .setMessage(
+                    "Kode lengkap sudah disalin. Wokwi mengompilasi firmware Arduino dan menjalankannya pada MCU ESP32 virtual, bukan interpreter Kotlin NOVAL.\n\n" +
+                        "Buka proyek ESP32 Wokwi, tempel source ke sketch.ino, lalu tekan Run. Untuk diagram dan dependensi NOVAL, gunakan EKSPOR PROYEK ZIP.\n\n" +
+                        "Library dan komponen virtual harus didukung Wokwi. Untuk board fisik, kompilasi firmware melalui GitHub Actions lalu flash dengan USB OTG."
+                )
+                .setPositiveButton("BUKA WOKWI") { _, _ ->
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wokwi.com/projects/new/esp32")))
+                    } catch (_: Exception) {
+                        status.text = "Kode tersalin, tetapi browser tidak dapat dibuka."
+                    }
+                }
+                .setNegativeButton("TUTUP", null)
+                .show()
+            status.text = "Kode Arduino C++ penuh disalin. Gunakan FULL C++ MCU untuk menjalankannya pada Wokwi."
+        }, lp())
+        actionRow.addView(makeButton("EKSPOR PROYEK ZIP") {
+            saveSource()
+            exportWokwiProject()
         }, lp())
         actionRow.addView(makeButton("API / PETUNJUK") {
             AlertDialog.Builder(this)
-                .setTitle("NOVAL Virtual Arduino API")
+                .setTitle("MODE KODE NOVAL")
                 .setMessage(
-                    "Struktur sketch: KODE 1 + KODE 2 digabung menjadi satu sketch; gunakan satu setup() dan satu loop(). KODE 2 bisa berisi fungsi tambahan atau array gambar.\n\n" +
-                    "LCD OLED 128x64: Adafruit_SSD1306 display.begin(), clearDisplay(), fillScreen(), setTextSize(), setTextColor(), setCursor(), print()/println(), drawPixel(), drawLine(), drawRect()/fillRect(), drawRoundRect()/fillRoundRect(), drawCircle()/fillCircle(), drawTriangle()/fillTriangle(), drawBitmap() (transparan atau latar), drawXBitmap(), invertDisplay(), lalu display.display(). millis() dapat dipakai untuk animasi.\n\n" +
-                    "GPIO: pinMode(INPUT/INPUT_PULLUP/INPUT_PULLDOWN/OUTPUT), digitalWrite(), digitalRead().\n" +
-                    "ADC/PWM: analogRead(), analogWrite(), ledcWrite(). ADC virtual dibaca dari nilai input pin; default 0. PWM 8-bit.\n" +
-                    "Waktu/sensor: delay(), delayMicroseconds(), millis(), micros(), pulseIn() berjalan pada worker simulasi dengan jam monotonik; Android tetap bukan sistem real-time mikrodetik. HC-SR04 GPIO26 TRIG / GPIO34 ECHO memakai pulsa TRIG minimal 10 µs, jarak 2–400 cm, dan waktu suara menyesuaikan suhu udara pada panel 3D.\n" +
-                    "Serial: Serial.begin(), print(), println().\n" +
-                    "Listrik DC: solver nodal untuk resistor linear R1–R4, tegangan node, arus cabang, dan daya resistor. Jaringan tanpa referensi ditandai FLOATING; resistor yang terhubung ke node sama ditandai BYPASSED.\n" +
-                    "Aktuator model NOVAL: Servo.attach()/write(), tone()/noTone(), oledPrint().\n" +
-                    "Matematika: map(), constrain(), min(), max(), abs(), sqrt(), round().\n" +
-                    "Kontrol: if/else, for, while, break, fungsi, variabel dan operator dasar.\n\n" +
-                    "Batasan: interpreter di APK belum menjalankan semua C++ Arduino, library pihak ketiga, array/struct/class, interrupt, FreeRTOS atau binary ESP32. Tombol WOKWI MCU menyalin sketch dan membuka simulator ESP32 online untuk compile firmware dan library di MCU virtual. Untuk perangkat nyata, gunakan build Arduino ESP32 lalu FLASH ESP32."
+                    "FULL C++ MCU: mode utama untuk Arduino C++ sungguhan. Kode dikompilasi dengan Arduino-ESP32 Core dan dijalankan sebagai firmware pada MCU ESP32 virtual Wokwi. Gunakan #include, class/struct, array, template, pointer, interrupt, FreeRTOS, Wi-Fi, filesystem, dan library Arduino selama API sesuai dengan board/core dan komponen simulator yang tersedia.\n\n" +
+                    "EKSPOR PROYEK ZIP membuat sketch.ino, diagram.json, libraries.txt, dan file custom chip NOVAL. Tambahkan nama library lain ke libraries.txt jika diperlukan.\n\n" +
+                    "BUILD PREVIEW / RUN PREVIEW: mesin Kotlin di APK hanya subset latihan untuk GPIO, sensor, OLED, servo, dan buzzer. Mode ini bukan compiler C++ penuh atau emulator CPU ESP32. Kode C++ penuh mungkin tidak berjalan pada mode preview.\n\n" +
+                    "Perangkat fisik: gunakan Build ESP32 firmware pada GitHub Actions untuk mengompilasi dengan Arduino CLI dan Arduino-ESP32 Core. Setelah firmware dibuat, gunakan FLASH ESP32 melalui USB OTG. Flasher bawaan ditargetkan pada ESP32 klasik/WROOM-32.\n\n" +
+                    "Batas dukungan: tidak ada simulator yang menjalankan semua library dan peripheral tanpa batas. Wokwi hanya dapat mensimulasikan komponen/peripheral yang modelnya tersedia. Uji akhir tetap harus dilakukan pada board fisik."
                 )
-                .setPositiveButton("MENGERTI", null)
                 .show()
         }, lp())
         actionRow.addView(makeButton("EKSPOR .INO") {
@@ -232,7 +241,7 @@ class ArduinoSketchActivity : Activity() {
             isFillViewport = true
         }
         console = TextView(this).apply {
-            text = "Serial Monitor siap. Tekan BUILD lalu RUN."
+            text = "Serial Monitor pratinjau siap. Untuk Arduino C++ penuh gunakan FULL C++ MCU."
             setTextColor(Color.rgb(155, 221, 178))
             textSize = 10f
             typeface = android.graphics.Typeface.MONOSPACE
@@ -326,21 +335,43 @@ class ArduinoSketchActivity : Activity() {
         }
     }
 
+    private fun exportWokwiProject() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "NOVAL_Wokwi_Arduino_ESP32_Project.zip")
+        }
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT_WOKWI_PROJECT)
+        } catch (_: Exception) {
+            status.text = "Penyimpanan proyek ZIP tidak tersedia pada perangkat ini."
+        }
+    }
+
     @Deprecated("Activity result is retained for Android API 24 compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_EXPORT || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         try {
-            contentResolver.openOutputStream(uri)?.use { stream ->
-                stream.write(combinedSource().toByteArray(Charsets.UTF_8))
-            } ?: throw IOException("Tidak dapat membuka file tujuan.")
-            status.text = "File .ino berhasil diekspor. File ini dapat dibuka di toolchain Arduino yang mendukung ESP32."
+            when (requestCode) {
+                REQUEST_EXPORT -> {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(combinedSource().toByteArray(Charsets.UTF_8))
+                    } ?: throw IOException("Tidak dapat membuka file tujuan.")
+                    status.text = "File .ino diekspor. Kompilasi dengan Arduino-ESP32 atau Wokwi untuk memakai C++ penuh."
+                }
+                REQUEST_EXPORT_WOKWI_PROJECT -> {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        WokwiProjectExporter.writeZip(this, stream, combinedSource())
+                    } ?: throw IOException("Tidak dapat membuka file ZIP tujuan.")
+                    status.text = "Proyek Wokwi lengkap diekspor. Ekstrak semua file ZIP ke satu proyek ESP32 Wokwi."
+                }
+            }
         } catch (e: Exception) {
             status.text = "Ekspor gagal: ${e.message}"
         }
     }
-
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onPause() {
@@ -356,6 +387,7 @@ class ArduinoSketchActivity : Activity() {
 
     companion object {
         private const val REQUEST_EXPORT = 4127
+        private const val REQUEST_EXPORT_WOKWI_PROJECT = 4128
         private const val LCD_SAMPLE_MAIN = """#include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
