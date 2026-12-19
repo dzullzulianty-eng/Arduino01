@@ -1,16 +1,15 @@
 # NOVAL Wokwi Firmware Simulation
 
-This folder contains a Wokwi-ready project that compiles and runs the ESP32 Arduino sketch on Wokwi's virtual ESP32. Wokwi supports ESP32 Arduino Core projects and provides a virtual HC-SR04 distance control, SSD1306 OLED, servo, and piezo buzzer.
+This is the full Arduino-ESP32 firmware simulation project. The sketch uses normal Arduino C++ includes and objects: Wire, Adafruit_SSD1306, and ESP32Servo. Wokwi compiles the firmware and runs it on a supported virtual MCU; the Kotlin interpreter inside the NOVAL APK is a separate limited preview engine.
 
 ## Open it on Android
 
-1. Open https://wokwi.com/ in Chrome.
-2. Create a new ESP32 project.
-3. Replace the project's diagram.json and sketch.ino with the two matching files from this folder.
-4. Add the libraries listed in libraries.txt using the Wokwi Library Manager.
-5. Add `noval-npn.chip.json` and `noval-npn.chip.c` to the Wokwi project beside `diagram.json` and `sketch.ino`.
-6. Press the green Run button.
-7. Click the HC-SR04 sensor in the running diagram to change its distance value.
+1. In NOVAL Sketch IDE, tap FULL C++ MCU to copy the complete sketch and open Wokwi, or tap EKSPOR PROYEK ZIP to save all project files.
+2. Extract the ZIP. Create a new ESP32 project in Wokwi.
+3. Replace sketch.ino and diagram.json with the supplied files.
+4. Add all entries from libraries.txt with Wokwi Library Manager.
+5. Keep noval-npn.chip.json and noval-npn.chip.c beside the project files.
+6. Press Run. Change the HC-SR04 sensor distance while the simulation is active.
 
 ## Virtual circuit
 
@@ -26,9 +25,9 @@ This folder contains a Wokwi-ready project that compiles and runs the ESP32 Ardu
 
 ## Use the native Wokwi MCU runtime
 
-The Android app's Kotlin RUN mode is a bounded teaching interpreter. It does not load an ESP32 ELF/BIN, emulate Xtensa instructions, run FreeRTOS, or execute arbitrary Arduino libraries.
+The Android app's BUILD PREVIEW / RUN PREVIEW mode is a bounded teaching interpreter. FULL C++ MCU instead opens Wokwi, which compiles the Arduino source and runs the firmware on a supported virtual MCU. The Wokwi runtime is online and is not embedded in the Android APK.
 
-For firmware-level simulation, this Wokwi project uses the Wokwi ESP32 virtual MCU. Open Wokwi in Chrome, create an ESP32 project, copy `diagram.json`, `sketch.ino`, `libraries.txt`, `noval-npn.chip.json`, and `noval-npn.chip.c`, then run it. This executes Arduino firmware on a virtual MCU rather than the app's Kotlin interpreter. It is an online simulator, not an embedded runtime inside NOVAL.
+For firmware-level simulation, open Wokwi in Chrome, create an ESP32 project, and copy `diagram.json`, `sketch.ino`, `libraries.txt`, `noval-npn.chip.json`, and `noval-npn.chip.c` into its project root. The Android APK can package these files through EKSPOR PROYEK ZIP. This executes Arduino firmware on a virtual MCU rather than the app's Kotlin interpreter. It is an online simulator, not an embedded runtime inside NOVAL.
 
 ## Important differences from physical NOVAL
 
