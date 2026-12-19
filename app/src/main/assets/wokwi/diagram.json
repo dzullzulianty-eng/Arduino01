@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "author": "NOVAL Robot Lab",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp",
+      "top": 40,
+      "left": 20,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "sonar",
+      "top": -120,
+      "left": 350,
+      "attrs": {
+        "distance": "45"
+      }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled",
+      "top": -150,
+      "left": -250,
+      "attrs": {
+        "i2cAddress": "0x3c"
+      }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo",
+      "top": 250,
+      "left": 360,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "buzzer",
+      "top": 310,
+      "left": 140,
+      "attrs": {
+        "volume": "0.25"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_top",
+      "top": 5,
+      "left": 270,
+      "attrs": {
+        "value": "1000"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_bottom",
+      "top": 90,
+      "left": 270,
+      "attrs": {
+        "value": "1500"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_status",
+      "top": 430,
+      "left": 410,
+      "attrs": {
+        "color": "red"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_led",
+      "top": 475,
+      "left": 300,
+      "attrs": {
+        "value": "1000"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_status",
+      "top": 430,
+      "left": -170,
+      "attrs": {
+        "color": "green"
+      }
+    },
+    {
+      "type": "chip-noval-npn",
+      "id": "q_npn",
+      "top": 420,
+      "left": 520,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_base",
+      "top": 470,
+      "left": 350,
+      "attrs": {
+        "value": "1000"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX0",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX0",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "oled:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "oled:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "oled:SDA",
+      "esp:D21",
+      "green",
+      []
+    ],
+    [
+      "oled:SCL",
+      "esp:D22",
+      "blue",
+      []
+    ],
+    [
+      "sonar:VCC",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "sonar:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "sonar:TRIG",
+      "esp:D26",
+      "green",
+      []
+    ],
+    [
+      "sonar:ECHO",
+      "r_top:1",
+      "orange",
+      []
+    ],
+    [
+      "r_top:2",
+      "esp:D34",
+      "orange",
+      []
+    ],
+    [
+      "esp:D34",
+      "r_bottom:1",
+      "orange",
+      []
+    ],
+    [
+      "r_bottom:2",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "servo:V+",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "servo:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "servo:PWM",
+      "esp:D18",
+      "purple",
+      []
+    ],
+    [
+      "buzzer:1",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "buzzer:2",
+      "esp:D23",
+      "cyan",
+      []
+    ],
+    [
+      "r_led:2",
+      "led_status:A",
+      "green",
+      []
+    ],
+    [
+      "btn_status:1.l",
+      "esp:D33",
+      "green",
+      []
+    ],
+    [
+      "btn_status:2.l",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:VIN",
+      "r_led:1",
+      "red",
+      []
+    ],
+    [
+      "led_status:C",
+      "q_npn:C",
+      "black",
+      []
+    ],
+    [
+      "q_npn:E",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "esp:D27",
+      "r_base:1",
+      "orange",
+      []
+    ],
+    [
+      "r_base:2",
+      "q_npn:B",
+      "orange",
+      []
+    ]
+  ],
+  "serialMonitor": {
+    "display": "always",
+    "collapse": false
+  },
+  "dependencies": {}
+}
