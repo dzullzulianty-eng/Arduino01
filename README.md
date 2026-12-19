@@ -2,7 +2,7 @@
 
 NOVAL Robot Lab is a native Android learning simulator for assembling an ESP32-based NOVAL robot. The Android application is drawn with Kotlin and Android Canvas; it is not an HTML/browser application.
 
-## Current development stage: 2.6.0
+## Current development stage: 2.7.0
 
 ### Native Android app
 - Detailed top-view ESP32 DevKit V1 reference artwork and interactive pin terminals.
