@@ -11,8 +11,8 @@ android {
         applicationId = "id.noval.robotlab"
         minSdk = 24
         targetSdk = 35
-        versionCode = 33
-        versionName = "2.7.0"
+        versionCode = 34
+        versionName = "2.8.0"
     }
 
     compileOptions {
