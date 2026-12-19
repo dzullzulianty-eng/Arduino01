@@ -48,7 +48,7 @@ def validate_partition_table(path: Path) -> None:
         )
         offset = int.from_bytes(data[cursor + 4:cursor + 8], "little")
         size = int.from_bytes(data[cursor + 8:cursor + 12], "little")
-        if not label or size <= 0 or offset + size > FLASH_SIZE_BYTES:
+        if not label or size <= 0 or offset < 0x8000 or offset + size > FLASH_SIZE_BYTES:
             raise SystemExit(
                 f"Partition {label!r} does not fit inside 8 MB flash."
             )
