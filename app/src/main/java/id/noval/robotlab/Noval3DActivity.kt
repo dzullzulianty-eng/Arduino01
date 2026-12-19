@@ -303,7 +303,7 @@ class Noval3DActivity : Activity() {
             .setMessage(
                 "ROBOT PENGHINDAR HALANGAN\\n\\n" +
                     "Papan akan dipasang otomatis dengan ESP32, HC-SR04, OLED, buzzer, servo SG90, modul suplai 5V, resistor pembagi ECHO 1 kΩ dan 1.5 kΩ, serta seluruh kabel yang diperlukan.\\n\\n" +
-                    "Kode contoh juga dimuat otomatis. Buka KODE, tekan BUILD, lalu RUN. Ubah nilai batas jarak untuk mencoba perilaku robot.\\n\\n" +
+                    "Kode Arduino C++ penuh dimuat otomatis. Buka KODE lalu pilih FULL C++ MCU untuk menjalankannya pada Wokwi, atau EKSPOR PROYEK ZIP untuk menyimpan semua file. BUILD/RUN PREVIEW hanya mendukung subset.\\n\\n" +
                     "Papan tutorial ini adalah rangkaian virtual. Untuk board ESP32 fisik, gunakan firmware Arduino C++ pada folder examples dan periksa kembali pinout serta catu daya sebelum menghubungkan perangkat."
             )
             .setPositiveButton("PASANG PAPAN") { _, _ ->
@@ -867,7 +867,7 @@ private class Noval3DRenderer(
         dirty = true
         report(
             if (validation.passed) {
-                "PAPAN TUTORIAL TERPASANG • semua komponen dan kabel siap. Koneksi lulus pemeriksaan. Buka KODE → BUILD → RUN."
+                "PAPAN TUTORIAL TERPASANG • komponen dan kabel siap. Koneksi lulus pemeriksaan. Buka KODE → FULL C++ MCU atau EKSPOR PROYEK ZIP."
             } else {
                 "Papan tutorial dipasang, tetapi pemeriksaan menemukan: ${checkMessage(validation)}"
             }
